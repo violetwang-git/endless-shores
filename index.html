@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>无尽的彼岸 · Endless Shores | 3D 星球旅行足迹</title>
+  <link rel="stylesheet" href="./styles/main.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.js",
+        "three/addons/": "./vendor/addons/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- 全屏 WebGL + UnrealBloom 3D 地球渲染容器 -->
+  <div id="globe-canvas-container" aria-label="3D 交互地球"></div>
+
+  <!-- 3D 屏幕投影叠加层：动态移动交通工具遥测标牌 + 局部城市微距锚点标签 -->
+  <div id="overlay-layer">
+    <div id="city-labels-layer"></div>
+    <div id="floating-carrier" class="floating-carrier hidden">
+      <div class="carrier-pulse-ring"></div>
+      <div class="carrier-icon" id="carrier-icon">✈️</div>
+      <div class="carrier-telemetry">
+        <div class="carrier-route" id="carrier-route">上海 → 成都</div>
+        <div class="carrier-meta" id="carrier-meta">MU5401 · 1,120 / 1,660 km</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 四角全息测绘装饰框 -->
+  <div class="hud-corner hud-corner-tl"></div>
+  <div class="hud-corner hud-corner-tr"></div>
+  <div class="hud-corner hud-corner-bl"></div>
+  <div class="hud-corner hud-corner-br"></div>
+
+  <!-- 地球点击选点模式顶部提示条 -->
+  <div id="picking-banner" class="picking-banner hidden">
+    <span class="pulse-dot"></span>
+    <span><strong>球面声呐选点已开启：</strong>直接点击 3D 地球任意位置即可精准拾取经纬度并识别国家/省份</span>
+    <button id="btn-cancel-pick" class="btn-ghost-xs">退出选点 (Esc)</button>
+  </div>
+
+  <!-- 顶部赛博毛玻璃导航与统计舱 -->
+  <header class="top-hud">
+    <div class="brand-pod glass-panel">
+      <div class="brand-orb"></div>
+      <div>
+        <div class="brand-kicker en-italic">THIS SHORE ARRIVED · INFINITE BEYOND</div>
+        <h1 class="brand-title"><span class="en-italic">ENDLESS SHORES</span> <span class="brand-zh">无尽的彼岸</span></h1>
+      </div>
+    </div>
+
+    <!-- 核心里程与分类交通统计舱 -->
+    <div class="stats-pod glass-panel" id="stats-pod" title="悬停查看此岸各交通方式里程明细">
+      <div class="stat-item">
+        <span class="stat-value" id="stat-this-shore">0</span>
+        <span class="stat-label">此岸已至</span>
+      </div>
+      <div class="stat-divider"></div>
+      <div class="stat-item">
+        <span class="stat-value accent-gold" id="stat-beyond-shore">0 <small class="infinity-sym">∞</small></span>
+        <span class="stat-label">无尽彼岸</span>
+      </div>
+      <div class="stat-divider"></div>
+      <div class="stat-item">
+        <span class="stat-value" id="stat-countries">0</span>
+        <span class="stat-label">国家/地区</span>
+      </div>
+      <div class="stat-divider"></div>
+      <div class="stat-item">
+        <span class="stat-value accent-cyan" id="stat-km">0</span>
+        <span class="stat-label">此岸里程 (km)</span>
+      </div>
+      <div class="stat-divider"></div>
+      <div class="stat-item">
+        <span class="stat-value" id="stat-orbits">0.00</span>
+        <span class="stat-label">绕地球圈</span>
+      </div>
+
+      <!-- 悬停展开：六大交通方式分类里程分布浮层 -->
+      <div class="transport-breakdown-popover" id="transport-breakdown"></div>
+    </div>
+
+    <!-- 右上角视觉模式、自动保存状态、成就护照、星球海报与备份管理 -->
+    <div class="actions-pod glass-panel">
+      <span id="save-status-pill" class="save-status-pill" title="所有足迹与行程修改均实时自动保存至浏览器本地 IndexedDB 数据库">
+        <i class="save-dot"></i>
+        <span id="save-status-text">自动保存</span>
+      </span>
+
+      <div class="mode-segmented" role="group" aria-label="地球视觉形态">
+        <button class="mode-btn active" data-mode="fusion">融合</button>
+        <button class="mode-btn" data-mode="realistic">写实</button>
+        <button class="mode-btn" data-mode="holo">全息</button>
+      </div>
+
+      <button id="btn-env-popover" class="hud-icon-btn" title="光影、云层与辉光设置">
+        <span>✨ 光影</span>
+      </button>
+
+      <button id="btn-achievements" class="hud-icon-btn badge-glow-btn" title="查看旅行成就勋章墙">
+        <span>🏆 勋章</span>
+        <em class="pill-count" id="ach-count-pill">0/8</em>
+      </button>
+
+      <button id="btn-poster" class="hud-icon-btn" title="生成高清 3D 星球足迹纪念海报">
+        <span>📸 海报</span>
+      </button>
+
+      <label class="hud-icon-btn" title="一键导入他人或自己的足迹 JSON 分享包" style="cursor:pointer;">
+        <span>📥 导入</span>
+        <input type="file" id="input-quick-import" accept=".json,application/json" hidden />
+      </label>
+
+      <div class="dropdown-wrap">
+        <button id="btn-data-menu" class="hud-icon-btn" title="JSON 备份导入导出与数据管理">
+          <span>💾 数据</span>
+        </button>
+        <div id="data-dropdown" class="dropdown-menu glass-panel hidden">
+          <button id="btn-export-json">📤 导出 JSON 完整备份</button>
+          <label class="dropdown-file-label">
+            📥 导入 JSON 恢复足迹
+            <input type="file" id="input-import-json" accept=".json,application/json" hidden />
+          </label>
+          <hr />
+          <button id="btn-load-demo">🌟 重新加载精选演示行程</button>
+          <button id="btn-clear-all" class="danger-text">🗑️ 清空全部示例与数据</button>
+        </div>
+      </div>
+
+      <!-- 光影调节弹出舱 -->
+      <div id="env-popover" class="env-popover glass-panel hidden">
+        <div class="env-row">
+          <label>晨昏线太阳角度</label>
+          <input type="range" id="slider-sun" min="-180" max="180" value="35" />
+        </div>
+        <div class="env-row">
+          <label>HDR 光学泛光强度</label>
+          <input type="range" id="slider-bloom" min="0" max="1.8" step="0.05" value="0.88" />
+        </div>
+        <div class="env-toggles">
+          <label><input type="checkbox" id="chk-clouds" checked /> 动态体积云层</label>
+          <label><input type="checkbox" id="chk-autorotate" checked /> 星球自动巡航旋转</label>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 单次行程局部微距放大动态展示舞台（进入局部模式时在顶部中央展开） -->
+  <section id="local-trip-stage" class="local-trip-stage glass-panel hidden" aria-label="单次行程局部放大演播舞台">
+    <div class="local-stage-header">
+      <div class="local-badge">🔍 局部微距沙盘聚焦</div>
+      <div class="local-titles">
+        <h2 id="local-trip-title">川西雪山自驾环线</h2>
+        <span id="local-trip-meta">5 个站点 · 2,460 km</span>
+      </div>
+      <div class="local-stage-controls">
+        <button id="btn-local-play" class="btn-cyber-primary">▶ 动态演播此行程</button>
+        <button id="btn-local-replay" class="btn-cyber-ghost" title="从头重播此行程">↻ 重播</button>
+        <label class="follow-toggle" title="演播时镜头微距伴随交通工具移动">
+          <input type="checkbox" id="chk-local-follow" checked />
+          <span>伴随镜头</span>
+        </label>
+        <button id="btn-exit-local" class="btn-exit-local">🌐 返回全球视图</button>
+      </div>
+    </div>
+    <!-- 行程站点与交通方式串联链路条 -->
+    <div id="local-route-chain" class="local-route-chain"></div>
+  </section>
+
+  <!-- 左侧导航舱：城市搜索 + 地球选点 + 邂逅彼岸 + 行程/此岸/彼岸列表 -->
+  <aside id="left-sidebar" class="left-sidebar glass-panel">
+    <div class="sidebar-top-actions">
+      <button id="btn-new-footprint" class="btn-cyber-primary full-w">＋ 记录此岸 / 彼岸</button>
+      <button id="btn-toggle-pick" class="btn-cyber-ghost" title="直接在 3D 地球表面点击拾取位置">🎯 点选</button>
+      <button id="btn-random-beyond" class="btn-cyber-ghost beyond-btn-tint" title="在无穷球面上随机邂逅一处尚未踏足的彼岸">🎲 彼岸</button>
+    </div>
+
+    <!-- 城市快速检索框 -->
+    <div class="search-box-wrap">
+      <input
+        type="text"
+        id="input-city-search"
+        placeholder="🔍 全球联网搜索城市或秘境（如 康定 / 冰岛）..."
+        autocomplete="off"
+      />
+      <div id="city-search-results" class="search-dropdown hidden"></div>
+    </div>
+
+    <!-- 三视图切换标签：单次行程专辑 vs 此岸已至 vs 无尽彼岸 -->
+    <div class="sidebar-tabs sidebar-tabs-3">
+      <button class="tab-btn active" data-tab="trips">🧭 行程 <span id="tab-count-trips">0</span></button>
+      <button class="tab-btn" data-tab="this">📍 此岸 <span id="tab-count-this">0</span></button>
+      <button class="tab-btn" data-tab="beyond">🌠 彼岸 <span id="tab-count-beyond">0</span></button>
+    </div>
+
+    <!-- 列表滚动区 -->
+    <div id="trips-list-container" class="sidebar-list"></div>
+    <div id="stops-list-container" class="sidebar-list hidden"></div>
+    <div id="beyond-list-container" class="sidebar-list hidden"></div>
+  </aside>
+
+  <!-- 左侧面板折叠开关 -->
+  <button id="btn-collapse-left" class="sidebar-collapse-handle" title="收起/展开左侧足迹舱">◀</button>
+
+  <!-- 右侧毛玻璃抽屉：足迹手账详情查看 & 新建/编辑表单 -->
+  <aside id="right-drawer" class="right-drawer glass-panel hidden">
+    <div class="drawer-header">
+      <h2 id="drawer-title">足迹手账</h2>
+      <button id="btn-close-drawer" class="btn-icon-close" aria-label="关闭抽屉">✕</button>
+    </div>
+
+    <!-- 模式 A：足迹详情手账阅读视图 -->
+    <div id="drawer-view-mode" class="drawer-body hidden"></div>
+
+    <!-- 模式 B：新建 / 编辑足迹与交通方式表单 -->
+    <form id="footprint-form" class="drawer-body hidden">
+      <input type="hidden" id="form-fp-id" />
+
+      <div class="form-section">
+        <label class="form-label">足迹归属：此岸（已至） / 彼岸（心之所向）</label>
+        <div class="shore-segmented" id="form-shore-picker">
+          <button type="button" class="shore-btn active" data-shore="this">📍 此岸 · 已踏足记忆</button>
+          <button type="button" class="shore-btn" data-shore="beyond">🌠 彼岸 · 无穷向往之地</button>
+        </div>
+      </div>
+
+      <div class="form-section">
+        <label class="form-label">所属单次行程专辑（便于局部放大单独动态演播）</label>
+        <div class="trip-select-row">
+          <select id="form-trip-select">
+            <option value="">— 独立足迹（不归入专题行程）—</option>
+          </select>
+          <button type="button" id="btn-quick-new-trip" class="btn-cyber-ghost">+ 新建行程</button>
+        </div>
+        <!-- 内联快速创建新行程框 -->
+        <div id="inline-new-trip-box" class="inline-new-trip hidden">
+          <input type="text" id="input-new-trip-title" placeholder="行程名称，如：2026 新疆独库公路自驾" />
+          <input type="text" id="input-new-trip-sub" placeholder="一句话简介（选填）" />
+          <div class="inline-trip-btns">
+            <button type="button" id="btn-confirm-new-trip" class="btn-cyber-primary btn-sm">创建并选中</button>
+            <button type="button" id="btn-cancel-new-trip" class="btn-ghost-xs">取消</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="form-section origin-search-wrap">
+          <label class="form-label">城市 / 地点名 *（输入自动匹配/联网搜坐标）</label>
+          <input type="text" id="form-city" required placeholder="输入地名搜坐标，或仅填名字+经纬度" autocomplete="off" />
+          <div id="form-city-suggestions" class="search-dropdown hidden"></div>
+        </div>
+        <div class="form-section">
+          <label class="form-label">国家 / 地区（留空由经纬度自动识别）</label>
+          <input type="text" id="form-country" placeholder="自动识别或手动填写" />
+        </div>
+      </div>
+
+      <div class="form-grid-3">
+        <div class="form-section">
+          <label class="form-label">省份 / 区域</label>
+          <input type="text" id="form-region" placeholder="如：四川省" />
+        </div>
+        <div class="form-section">
+          <label class="form-label">纬度 (Lat) *</label>
+          <input type="text" inputmode="decimal" id="form-lat" required placeholder="30.0513 或粘贴坐标对" />
+        </div>
+        <div class="form-section">
+          <label class="form-label">经度 (Lng) *</label>
+          <input type="text" inputmode="decimal" id="form-lng" required placeholder="101.9625" />
+        </div>
+      </div>
+
+      <!-- 六大交通方式图形化选择器 -->
+      <div class="form-section">
+        <label class="form-label">到达此站的交通方式（统一冰青流光色 · 自动区分高空飞线与贴地轨迹）</label>
+        <div id="transport-mode-picker" class="transport-picker-grid"></div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="form-section origin-search-wrap">
+          <label class="form-label">出发城市（生成航线/路线起点）</label>
+          <input type="text" id="form-origin-city" placeholder="输入城市自动匹配坐标，留空无连线" autocomplete="off" />
+          <input type="hidden" id="form-origin-lat" />
+          <input type="hidden" id="form-origin-lng" />
+          <div id="origin-city-suggestions" class="search-dropdown hidden"></div>
+        </div>
+        <div class="form-section">
+          <label class="form-label">航班号 / 车次 / 路线备注</label>
+          <input type="text" id="form-transport-note" placeholder="如 CA1301 / G89 / G318国道" />
+        </div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="form-section">
+          <label class="form-label">造访日期 *</label>
+          <input type="date" id="form-date" required />
+        </div>
+        <div class="form-section">
+          <label class="form-label">旅行标签（逗号分隔）</label>
+          <input type="text" id="form-tags" placeholder="如：自驾, 雪山, 摄影" />
+        </div>
+      </div>
+
+      <div class="form-section">
+        <label class="form-label">旅行故事与手账随笔</label>
+        <textarea id="form-notes" rows="3" placeholder="记录那一刻看到的风景、同行的伙伴与难忘的故事..."></textarea>
+      </div>
+
+      <div class="form-section">
+        <label class="form-label">珍藏照片（支持多选，本地自动高清压缩存入 IndexedDB）</label>
+        <label class="photo-upload-zone">
+          <input type="file" id="form-photo-input" accept="image/*" multiple hidden />
+          <span>📷 点击选择多张旅行照片上传</span>
+        </label>
+        <div id="form-photo-previews" class="photo-preview-grid"></div>
+      </div>
+
+      <div class="form-footer-btns">
+        <button type="submit" class="btn-cyber-primary full-w">💾 保存足迹点亮星球</button>
+      </div>
+    </form>
+  </aside>
+
+  <!-- 局部演播轻量到站微浮卡（右下角悬浮，完全不遮挡中央 3D 沙盘地球） -->
+  <div id="local-arrival-card" class="local-arrival-card glass-panel hidden">
+    <div class="arrival-card-head">
+      <div class="arrival-title-wrap">
+        <span id="arrival-badge-icon" class="arrival-icon">🚄</span>
+        <div>
+          <div id="arrival-city-title" class="arrival-city">成都</div>
+          <div id="arrival-leg-sub" class="arrival-sub">上海 → 成都 · 1,661 km</div>
+        </div>
+      </div>
+      <button type="button" id="btn-close-arrival" class="btn-icon-close" title="关闭提示">✕</button>
+    </div>
+    <p id="arrival-note-snippet" class="arrival-snippet"></p>
+    <div class="arrival-card-footer">
+      <button type="button" id="btn-open-arrival-detail" class="btn-cyber-ghost btn-sm full-w">📖 展开完整手账与照片</button>
+    </div>
+  </div>
+
+  <!-- 底部遥测读数与全局时光巡礼控制台 -->
+  <footer class="bottom-hud">
+    <div class="telemetry-pill glass-panel">
+      <span class="telemetry-dot"></span>
+      <span id="telemetry-coords">28.00° N · 108.00° E</span>
+      <span class="telemetry-sep">|</span>
+      <span id="telemetry-country">移动鼠标探测球面坐标</span>
+    </div>
+
+    <div class="timeline-bar glass-panel">
+      <button id="btn-global-tour" class="btn-tour-play" title="按时间顺序自动旋转地球巡礼全部足迹">
+        ▶ 全局时光巡礼
+      </button>
+      <button id="btn-tour-speed" class="btn-ghost-xs" title="切换演播倍速">1.0x</button>
+      <div id="timeline-dots" class="timeline-dots"></div>
+    </div>
+  </footer>
+
+  <!-- 单次行程专辑编辑 / 删除弹窗 -->
+  <div id="trip-modal" class="modal-backdrop hidden">
+    <div class="modal-card modal-card-sm glass-panel">
+      <div class="modal-header">
+        <div>
+          <div class="brand-kicker">TRIP ALBUM MANAGEMENT</div>
+          <h2 id="trip-modal-title">✏️ 编辑行程专辑</h2>
+        </div>
+        <button type="button" id="btn-close-trip-modal" class="btn-icon-close">✕</button>
+      </div>
+      <form id="trip-edit-form" class="trip-edit-form">
+        <input type="hidden" id="edit-trip-id" />
+        <div class="form-section">
+          <label class="form-label">行程专辑名称 *</label>
+          <input type="text" id="edit-trip-title" required placeholder="例如：2026 川西雪山自驾环线" />
+        </div>
+        <div class="form-section">
+          <label class="form-label">行程简介</label>
+          <input type="text" id="edit-trip-sub" placeholder="一句话概括这趟旅程的亮点" />
+        </div>
+        <div class="form-grid-2">
+          <div class="form-section">
+            <label class="form-label">开始日期</label>
+            <input type="date" id="edit-trip-start" />
+          </div>
+          <div class="form-section">
+            <label class="form-label">结束日期</label>
+            <input type="date" id="edit-trip-end" />
+          </div>
+        </div>
+        <div class="trip-modal-footer">
+          <button type="button" id="btn-delete-trip-only" class="btn-ghost-xs danger-text" title="仅删除行程分组，下属足迹点保留为独立足迹">🗑️ 仅删专辑</button>
+          <button type="button" id="btn-delete-trip-all" class="btn-ghost-xs danger-text" title="连同该行程内所有站点一并彻底删除">⚠️ 连带站点删除</button>
+          <button type="submit" class="btn-cyber-primary" style="margin-left:auto;">💾 保存行程修改</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 旅行护照成就勋章墙弹窗 -->
+  <div id="achievements-modal" class="modal-backdrop hidden">
+    <div class="modal-card glass-panel">
+      <div class="modal-header">
+        <div>
+          <div class="brand-kicker">TRAVELER PASSPORT HONORS</div>
+          <h2>🏆 星球旅行成就勋章墙</h2>
+        </div>
+        <button id="btn-close-achievements" class="btn-icon-close">✕</button>
+      </div>
+      <div id="achievements-grid" class="achievements-grid"></div>
+    </div>
+  </div>
+
+  <!-- 照片大图 / 星球纪念海报预览灯箱 -->
+  <div id="lightbox-modal" class="modal-backdrop hidden">
+    <div class="lightbox-card glass-panel">
+      <div class="modal-header">
+        <h3 id="lightbox-title">影像预览</h3>
+        <div class="lightbox-actions">
+          <a id="btn-download-poster" class="btn-cyber-primary btn-sm hidden" download="TerraTrace-星球足迹海报.png">⬇ 下载高清海报</a>
+          <button id="btn-close-lightbox" class="btn-icon-close">✕</button>
+        </div>
+      </div>
+      <div class="lightbox-img-wrap">
+        <img id="lightbox-img" src="" alt="预览大图" />
+      </div>
+    </div>
+  </div>
+
+  <!-- 顶部轻提示 Toast -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
