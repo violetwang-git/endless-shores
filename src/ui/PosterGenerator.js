@@ -12,8 +12,8 @@ export async function generateStarlightPoster(globeSnapshotDataUrl, analytics) {
   canvas.height = H;
   const ctx = canvas.getContext('2d');
 
-  // 1. 深空底色
-  ctx.fillStyle = '#020611';
+  // 1. 深空底色 #030509
+  ctx.fillStyle = '#030509';
   ctx.fillRect(0, 0, W, H);
 
   // 2. 绘制居中裁剪/等比铺满的 3D 地球快照
@@ -45,63 +45,49 @@ export async function generateStarlightPoster(globeSnapshotDataUrl, analytics) {
   ctx.fillStyle = bottomGrad;
   ctx.fillRect(0, H - 300, W, 300);
 
-  // 4. 全息科技测绘外框与四角准星刻度
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
-  ctx.lineWidth = 1.5;
+  // 4. 极简测绘细边
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.lineWidth = 1;
   ctx.strokeRect(36, 36, W - 72, H - 72);
 
-  const drawCorner = (x, y, dx, dy) => {
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(x, y + dy * 28);
-    ctx.lineTo(x, y);
-    ctx.lineTo(x + dx * 28, y);
-    ctx.stroke();
-  };
-  drawCorner(36, 36, 1, 1);
-  drawCorner(W - 36, 36, -1, 1);
-  drawCorner(36, H - 36, 1, -1);
-  drawCorner(W - 36, H - 36, -1, -1);
-
-  // 5. 顶部星球纪元标题印章（英文斜体 + 中文宋体）
-  ctx.fillStyle = '#7dd3fc';
-  ctx.font = 'italic 600 18px "Georgia", "Times New Roman", serif';
+  // 5. 顶部星球纪元标题印章（Cormorant/Georgia 斜体 + 思源宋体 + 香槟金）
+  ctx.fillStyle = '#D8BD88';
+  ctx.font = 'italic 18px "Cormorant Garamond", "Georgia", serif';
   ctx.fillText('ENDLESS SHORES · THIS SHORE ARRIVED, INFINITE BEYOND', 72, 84);
 
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = 'bold 38px "SimSun", "Songti SC", "NSimSun", serif';
-  ctx.fillText('无尽的彼岸 · 星球足迹纪元', 72, 132);
+  ctx.fillStyle = '#E8E6E1';
+  ctx.font = '300 38px "Noto Serif SC", "SimSun", serif';
+  ctx.fillText('无尽的彼岸 · 私人旅行馆藏', 72, 132);
 
   const dateStr = new Date().toISOString().slice(0, 10);
-  ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
-  ctx.font = 'italic 16px "Georgia", "Times New Roman", serif';
+  ctx.fillStyle = '#969EA9';
+  ctx.font = '14px "IBM Plex Mono", monospace';
   ctx.textAlign = 'right';
-  ctx.fillText(`TELEMETRY SNAPSHOT // ${dateStr}`, W - 72, 84);
+  ctx.fillText(`ARCHIVE // ${dateStr}`, W - 72, 84);
   ctx.textAlign = 'left';
 
-  // 6. 底部五大核心统计指标阵列
+  // 6. 底部四大核心统计指标阵列
   const stats = [
-    { label: '此岸已至', value: `${analytics.thisShoreCount}`, unit: 'THIS SHORE' },
-    { label: '无尽彼岸', value: `${analytics.beyondShoreCount} / ∞`, unit: 'BEYOND' },
-    { label: '点亮国家', value: `${analytics.countriesCount}`, unit: 'COUNTRIES' },
-    { label: '此岸里程', value: analytics.totalKm.toLocaleString(), unit: 'KILOMETERS' },
+    { label: '此岸已至', value: `${analytics.thisShoreCount}`, unit: 'THIS SHORE', col: '#D8BD88' },
+    { label: '无尽彼岸', value: `${analytics.beyondShoreCount} / ∞`, unit: 'BEYOND', col: '#91C5DB' },
+    { label: '点亮国家', value: `${analytics.countriesCount}`, unit: 'COUNTRIES', col: '#E8E6E1' },
+    { label: '此岸里程', value: analytics.totalKm.toLocaleString(), unit: 'KILOMETERS', col: '#E8E6E1' },
   ];
 
   stats.forEach((st, idx) => {
     const x = 72 + idx * 215;
     const y = H - 156;
-    ctx.fillStyle = 'rgba(125, 211, 252, 0.82)';
-    ctx.font = '15px "SimSun", "Songti SC", serif';
+    ctx.fillStyle = '#969EA9';
+    ctx.font = '14px "Noto Sans SC", "SimSun", sans-serif';
     ctx.fillText(st.label, x, y);
 
-    ctx.fillStyle = idx === 1 ? '#fde68a' : '#ffffff';
-    ctx.font = 'bold 40px "SimSun", "Georgia", serif';
-    ctx.fillText(st.value, x, y + 50);
+    ctx.fillStyle = st.col;
+    ctx.font = '500 38px "IBM Plex Mono", "Georgia", serif';
+    ctx.fillText(st.value, x, y + 48);
 
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.58)';
-    ctx.font = 'italic 600 12px "Georgia", "Times New Roman", serif';
-    ctx.fillText(st.unit, x, y + 72);
+    ctx.fillStyle = 'rgba(150, 158, 169, 0.72)';
+    ctx.font = 'italic 12px "Georgia", serif';
+    ctx.fillText(st.unit, x, y + 70);
   });
 
   // 7. 右下角已解锁勋章与多交通方式里程铭牌

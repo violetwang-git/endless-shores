@@ -31,6 +31,8 @@ import {
 import { generateStarlightPoster } from './PosterGenerator.js';
 import { ICONS, getTransportSvg } from './icons.js';
 import { ambientSound, AMBIENT_PRESETS } from '../audio/AmbientSound.js';
+import { videoRecorder } from './VideoExporter.js';
+import { formatUtcHours } from '../utils/astronomy.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -75,7 +77,9 @@ export class AppUI {
     this.activeLocalTripId = null;
     this.timelineCutoffYear = null;
     this.isImmersive = false;
+    this.isPureEarthMode = false;
     this.isWanderMode = false;
+    this._labelPool = new Map();
 
     this.formTransportMode = 'flight';
     this.formStatus = 'arrived';
@@ -100,7 +104,9 @@ export class AppUI {
     this._renderTransportPicker();
     this._bindUIEvents();
     this._setupIdleFade();
+    this._setupIntroCurtain();
     this._applyInitialSettings();
+    this._syncAstroReadouts();
     this.refreshAll();
   }
 
@@ -118,9 +124,38 @@ export class AppUI {
       btnWander: document.getElementById('btn-wander'),
       btnImmersive: document.getElementById('btn-immersive'),
       btnExitImmersive: document.getElementById('btn-exit-immersive'),
+      btnLayerPicker: document.getElementById('btn-layer-picker'),
+      layerPopover: document.getElementById('layer-popover'),
+      currentEditionLabel: document.getElementById('current-edition-label'),
+      btnDynamicsPicker: document.getElementById('btn-dynamics-picker'),
+      dynamicsPopover: document.getElementById('dynamics-popover'),
+      chkRealtimeSun: document.getElementById('chk-realtime-sun'),
+      sliderUtcHour: document.getElementById('slider-utc-hour'),
+      astroUtcReadout: document.getElementById('astro-utc-readout'),
+      chkRealtimeMonth: document.getElementById('chk-realtime-month'),
+      sliderSeasonMonth: document.getElementById('slider-season-month'),
+      astroMonthReadout: document.getElementById('astro-month-readout'),
+      btnPureEarth: document.getElementById('btn-pure-earth'),
+      pureEarthBar: document.getElementById('pure-earth-bar'),
+      pureRotateSpeed: document.getElementById('pure-rotate-speed'),
+      pureChkClouds: document.getElementById('pure-chk-clouds'),
+      pureChkStars: document.getElementById('pure-chk-stars'),
+      pureChkAurora: document.getElementById('pure-chk-aurora'),
+      pureChkLights: document.getElementById('pure-chk-lights'),
+      btnPureFullscreen: document.getElementById('btn-pure-fullscreen'),
+      btnExitPureEarth: document.getElementById('btn-exit-pure-earth'),
       btnOpenSettings: document.getElementById('btn-open-settings'),
       settingsDrawer: document.getElementById('settings-drawer'),
       btnCloseSettings: document.getElementById('btn-close-settings'),
+      introCurtain: document.getElementById('intro-curtain'),
+      btnReplayIntro: document.getElementById('btn-replay-intro'),
+      cinemaSubtitleBar: document.getElementById('cinema-subtitle-bar'),
+      cinemaSubMain: document.getElementById('cinema-sub-main'),
+      cinemaSubMeta: document.getElementById('cinema-sub-meta'),
+      btnExportVideo: document.getElementById('btn-export-video'),
+      btnLocalRecord: document.getElementById('btn-local-record'),
+      btnToggleGistGuide: document.getElementById('btn-toggle-gist-guide'),
+      gistTokenGuide: document.getElementById('gist-token-guide'),
 
       pickingBanner: document.getElementById('picking-banner'),
       btnCancelPick: document.getElementById('btn-cancel-pick'),
@@ -264,6 +299,7 @@ export class AppUI {
       telemetryCountry: document.getElementById('telemetry-country'),
       btnReplayLife: document.getElementById('btn-replay-life'),
       btnTourSpeed: document.getElementById('btn-tour-speed'),
+      activeYearDisplay: document.getElementById('active-year-display'),
       timeMachineYears: document.getElementById('time-machine-years'),
       toastContainer: document.getElementById('toast-container'),
     };
@@ -298,11 +334,44 @@ export class AppUI {
     wake();
   }
 
+  _setupIntroCurtain() {
+    const curtain = this.el.introCurtain;
+    if (!curtain) return;
+    const seen = localStorage.getItem('es_intro_seen') === '1';
+    if (seen) {
+      curtain.classList.add('hidden');
+      return;
+    }
+    this._playIntroCurtain();
+    curtain.addEventListener('click', () => this._dismissIntroCurtain());
+  }
+
+  _playIntroCurtain() {
+    const curtain = this.el.introCurtain;
+    if (!curtain) return;
+    clearTimeout(this._introTimer);
+    curtain.classList.remove('hidden', 'fade-out');
+    this._introTimer = setTimeout(() => this._dismissIntroCurtain(), 3000);
+  }
+
+  _dismissIntroCurtain() {
+    const curtain = this.el.introCurtain;
+    if (!curtain || curtain.classList.contains('hidden')) return;
+    clearTimeout(this._introTimer);
+    localStorage.setItem('es_intro_seen', '1');
+    curtain.classList.add('fade-out');
+    setTimeout(() => curtain.classList.add('hidden'), 750);
+  }
+
   _applyInitialSettings() {
+    const editionNames = { splendid: '华丽', physical: '自然', political: '行政' };
     const edition = this.settings.edition || 'splendid';
-    document.querySelectorAll('.mode-btn[data-edition]').forEach((b) => {
+    document.querySelectorAll('.layer-opt-btn[data-edition]').forEach((b) => {
       b.classList.toggle('active', b.dataset.edition === edition);
     });
+    if (this.el.currentEditionLabel) {
+      this.el.currentEditionLabel.textContent = editionNames[edition] || '华丽';
+    }
     this.globe.setEdition(edition);
 
     const bloom = this.settings.bloomStrength ?? 0.92;
@@ -348,18 +417,71 @@ export class AppUI {
   }
 
   _bindUIEvents() {
-    // 地球三版本切换（华丽 / 自然 / 行政）
-    document.querySelectorAll('.mode-btn[data-edition]').forEach((btn) => {
+    // 地球三版本图层选择器（华丽 / 自然 / 行政）
+    const editionNames = { splendid: '华丽', physical: '自然', political: '行政' };
+    if (this.el.btnLayerPicker && this.el.layerPopover) {
+      this.el.btnLayerPicker.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.el.layerPopover.classList.toggle('hidden');
+      });
+    }
+    document.querySelectorAll('.layer-opt-btn[data-edition]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const edition = btn.dataset.edition;
-        document.querySelectorAll('.mode-btn[data-edition]').forEach((b) =>
+        document.querySelectorAll('.layer-opt-btn[data-edition]').forEach((b) =>
           b.classList.toggle('active', b.dataset.edition === edition)
         );
+        if (this.el.currentEditionLabel) {
+          this.el.currentEditionLabel.textContent = editionNames[edition] || '华丽';
+        }
+        this.el.layerPopover?.classList.add('hidden');
         this.settings.edition = edition;
         this.globe.setEdition(edition);
         saveSettings(this.settings);
       });
     });
+
+    // 重播开场序幕 & Gist Token 获取指南折叠
+    if (this.el.btnReplayIntro) {
+      this.el.btnReplayIntro.addEventListener('click', () => {
+        this.el.settingsDrawer.classList.add('hidden');
+        this._playIntroCurtain();
+      });
+    }
+    if (this.el.btnToggleGistGuide && this.el.gistTokenGuide) {
+      this.el.btnToggleGistGuide.addEventListener('click', () => {
+        this.el.gistTokenGuide.classList.toggle('hidden');
+      });
+    }
+
+    // 导出动态演播视频（主设置菜单 & 局部演播台）
+    const toggleVideoExport = () => {
+      if (videoRecorder.isRecording) {
+        videoRecorder.stop();
+        this._syncRecordButtons(false);
+        this.showToast('正在合成并导出轨迹视频...');
+        return;
+      }
+      try {
+        const canvas = this.globe.renderer.domElement;
+        videoRecorder.start(canvas, (ext) => {
+          this._syncRecordButtons(false);
+          if (ext) {
+            this.showToast(`轨迹视频已导出 (.${ext})`);
+          }
+        });
+        this._syncRecordButtons(true);
+        this.showToast('已开始录制地球轨迹视频，再次点击即可停止并下载');
+      } catch (err) {
+        this._syncRecordButtons(false);
+        this.showToast(`视频录制启动失败: ${err.message}`);
+      }
+    };
+    this.el.btnExportVideo?.addEventListener('click', () => {
+      this.el.settingsDrawer.classList.add('hidden');
+      toggleVideoExport();
+    });
+    this.el.btnLocalRecord?.addEventListener('click', toggleVideoExport);
 
     // 一键沉浸模式
     const setImmersive = (val) => {
@@ -549,14 +671,17 @@ export class AppUI {
     this.el.btnTogglePick.addEventListener('click', () => togglePick());
     this.el.btnCancelPick.addEventListener('click', () => togglePick(false));
 
-    // 快捷键 H (沉浸) / Esc (退出与收起)
+    // 快捷键 H (沉浸) / P (纯净地球) / Esc (退出与收起)
     document.addEventListener('keydown', (e) => {
       const tag = document.activeElement?.tagName;
       const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
       if ((e.key === 'h' || e.key === 'H') && !isTyping) {
         setImmersive(!this.isImmersive);
+      } else if ((e.key === 'p' || e.key === 'P') && !isTyping) {
+        this._setPureEarthMode(!this.isPureEarthMode);
       } else if (e.key === 'Escape') {
         if (this.isImmersive) setImmersive(false);
+        if (this.isPureEarthMode) this._setPureEarthMode(false);
         if (this.isWanderMode) this.exitWanderMode();
         if (this.globe.pickingMode) togglePick(false);
         this.el.achievementsModal.classList.add('hidden');
@@ -871,7 +996,132 @@ export class AppUI {
       if (!this.el.formCitySuggestions.contains(e.target) && e.target !== this.el.formCity) {
         this.el.formCitySuggestions.classList.add('hidden');
       }
+      if (this.el.layerPopover && !this.el.layerPopover.contains(e.target) && e.target !== this.el.btnLayerPicker && !this.el.btnLayerPicker?.contains(e.target)) {
+        this.el.layerPopover.classList.add('hidden');
+      }
+      if (this.el.dynamicsPopover && !this.el.dynamicsPopover.contains(e.target) && e.target !== this.el.btnDynamicsPicker && !this.el.btnDynamicsPicker?.contains(e.target)) {
+        this.el.dynamicsPopover.classList.add('hidden');
+      }
     });
+
+    // 动态自然地球 & 纯净观星模式事件绑定
+    this._bindLivingEarthEvents();
+  }
+
+  _bindLivingEarthEvents() {
+    this.el.btnDynamicsPicker?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.el.layerPopover?.classList.add('hidden');
+      this.el.dynamicsPopover?.classList.toggle('hidden');
+    });
+
+    this.el.chkRealtimeSun?.addEventListener('change', () => {
+      const rt = this.el.chkRealtimeSun.checked;
+      this.globe.setAstronomyOverrides({ realtimeSun: rt });
+      this._syncAstroReadouts();
+    });
+
+    this.el.sliderUtcHour?.addEventListener('input', () => {
+      if (this.el.chkRealtimeSun) this.el.chkRealtimeSun.checked = false;
+      this.globe.setAstronomyOverrides({
+        realtimeSun: false,
+        manualUtcHours: Number(this.el.sliderUtcHour.value),
+      });
+      this._syncAstroReadouts();
+    });
+
+    this.el.chkRealtimeMonth?.addEventListener('change', () => {
+      const rt = this.el.chkRealtimeMonth.checked;
+      this.globe.setAstronomyOverrides({
+        manualMonth: rt ? null : Number(this.el.sliderSeasonMonth?.value || 12),
+      });
+      this._syncAstroReadouts();
+    });
+
+    this.el.sliderSeasonMonth?.addEventListener('input', () => {
+      if (this.el.chkRealtimeMonth) this.el.chkRealtimeMonth.checked = false;
+      this.globe.setAstronomyOverrides({
+        manualMonth: Number(this.el.sliderSeasonMonth.value),
+      });
+      this._syncAstroReadouts();
+    });
+
+    this.el.btnPureEarth?.addEventListener('click', () => {
+      this._setPureEarthMode(true);
+    });
+    this.el.btnExitPureEarth?.addEventListener('click', () => {
+      this._setPureEarthMode(false);
+    });
+
+    this.el.pureRotateSpeed?.addEventListener('input', () => {
+      this.globe.setAutoRotateSpeed(Number(this.el.pureRotateSpeed.value));
+    });
+    this.el.pureChkClouds?.addEventListener('change', () => {
+      this.globe.setCloudsVisible(this.el.pureChkClouds.checked);
+    });
+    this.el.pureChkStars?.addEventListener('change', () => {
+      this.globe.setStarsVisible(this.el.pureChkStars.checked);
+    });
+    this.el.pureChkAurora?.addEventListener('change', () => {
+      this.globe.earthModel.setAuroraIntensity(this.el.pureChkAurora.checked ? 0.68 : 0.0);
+    });
+    this.el.pureChkLights?.addEventListener('change', () => {
+      this.globe.earthModel.setCityLightsOpacity(this.el.pureChkLights.checked ? 1.0 : 0.0);
+    });
+    this.el.btnPureFullscreen?.addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    });
+  }
+
+  _setPureEarthMode(enabled) {
+    this.isPureEarthMode = Boolean(enabled);
+    document.body.classList.toggle('pure-earth-mode', this.isPureEarthMode);
+    this.globe.setPureEarthMode(this.isPureEarthMode);
+    if (this.isPureEarthMode) {
+      this.el.dynamicsPopover?.classList.add('hidden');
+      this.el.layerPopover?.classList.add('hidden');
+      this.el.settingsDrawer?.classList.add('hidden');
+      this.el.rightDrawer?.classList.add('hidden');
+      this.el.pureEarthBar?.classList.remove('hidden');
+      this.showToast('已进入纯净地球模式 · 点击地球空白处可隐藏/唤醒控制条');
+    } else {
+      this.el.pureEarthBar?.classList.add('hidden');
+      this.globe.setStarsVisible(true);
+      this.globe.earthModel.setCityLightsOpacity(1.0);
+      this.globe.setCloudsVisible(this.settings.showClouds !== false);
+      this.globe.setAutoRotateSpeed(0.42);
+    }
+  }
+
+  _syncAstroReadouts() {
+    const astro = this.globe.syncAstronomy(true);
+    if (!astro) return;
+    if (this.el.astroUtcReadout) {
+      this.el.astroUtcReadout.textContent = formatUtcHours(astro.utcHours);
+    }
+    if (this.el.sliderUtcHour && this.el.chkRealtimeSun?.checked) {
+      this.el.sliderUtcHour.value = astro.utcHours.toFixed(2);
+    }
+    if (this.el.astroMonthReadout) {
+      this.el.astroMonthReadout.textContent = `${Math.floor(astro.monthFloat)}月`;
+    }
+    if (this.el.sliderSeasonMonth && this.el.chkRealtimeMonth?.checked) {
+      this.el.sliderSeasonMonth.value = astro.monthFloat.toFixed(1);
+    }
+  }
+
+  _syncRecordButtons(recording) {
+    if (this.el.btnExportVideo) {
+      this.el.btnExportVideo.classList.toggle('recording', recording);
+    }
+    if (this.el.btnLocalRecord) {
+      this.el.btnLocalRecord.classList.toggle('recording', recording);
+      this.el.btnLocalRecord.textContent = recording ? '停止并导出' : '录制视频';
+    }
   }
 
   async reloadFromStorage() {
@@ -1123,13 +1373,17 @@ export class AppUI {
     const currentYear = new Date().getFullYear();
 
     const html = [
-      `<button class="tm-year-btn ${this.timelineCutoffYear === null ? 'active' : ''}" data-year="">全部纪元</button>`,
+      `<button class="tm-year-btn ${this.timelineCutoffYear === null ? 'active' : ''}" data-year=""><span class="tm-node-dot"></span><span>全部时光</span></button>`,
       ...years.map((y) => {
         const isFuture = y > currentYear;
         const active = this.timelineCutoffYear === y ? 'active' : '';
-        return `<button class="tm-year-btn ${isFuture ? 'is-future' : ''} ${active}" data-year="${y}">${y}${isFuture ? ' (计划)' : ''}</button>`;
+        return `<button class="tm-year-btn ${isFuture ? 'is-future' : ''} ${active}" data-year="${y}"><span class="tm-node-dot"></span><span>${y}${isFuture ? ' · 计划' : ''}</span></button>`;
       }),
     ].join('');
+
+    if (this.el.activeYearDisplay) {
+      this.el.activeYearDisplay.textContent = this.timelineCutoffYear ? `${this.timelineCutoffYear}` : '全部时光';
+    }
 
     this.el.timeMachineYears.innerHTML = html;
     this.el.timeMachineYears.querySelectorAll('.tm-year-btn').forEach((btn) => {
@@ -1734,6 +1988,7 @@ export class AppUI {
     this.playback.legIds = legs.map((l) => l.id);
     this.playback.pauseTimer = initialDelay;
     this.el.btnLocalPlay.textContent = '暂停';
+    this.el.btnTourSpeed.classList.remove('hidden');
     this.globe.markersAndArcs.setPlaybackRouteProgress(this.playback.legIds, this.playback.currentIndex, this.playback.legProgress);
     this._renderLocalStageBanner(this.activeLocalTripId);
   }
@@ -1750,6 +2005,7 @@ export class AppUI {
     this.playback.replayIndex = 0;
     this.playback.replayTimer = 0.1;
     this.el.btnReplayLife.classList.add('playing');
+    this.el.btnTourSpeed.classList.remove('hidden');
     this.showToast('正在从第一次出发重新回放你走过的世界...');
   }
 
@@ -1764,7 +2020,13 @@ export class AppUI {
     this.playback.type = null;
     this.el.btnLocalPlay.textContent = '演播行程';
     this.el.btnReplayLife.classList.remove('playing');
+    this.el.btnTourSpeed.classList.add('hidden');
     this.el.floatingCarrier.classList.add('hidden');
+    this.el.cinemaSubtitleBar?.classList.add('hidden');
+    videoRecorder.setSubtitle('', '');
+    if (videoRecorder.isRecording) {
+      videoRecorder.stop();
+    }
     this.globe.markersAndArcs.clearPlaybackProgress();
   }
 
@@ -1794,6 +2056,10 @@ export class AppUI {
               if (this.playback.currentIndex >= this.playback.legs.length) {
                 this.playback.active = false;
                 this.el.btnLocalPlay.textContent = '演播行程';
+                this.el.btnTourSpeed.classList.add('hidden');
+                this.el.cinemaSubtitleBar?.classList.add('hidden');
+                videoRecorder.setSubtitle('', '');
+                if (videoRecorder.isRecording) videoRecorder.stop();
                 this.globe.markersAndArcs.clearPlaybackProgress();
                 this.el.floatingCarrier.classList.add('hidden');
                 this._renderLocalStageBanner(this.activeLocalTripId);
@@ -1818,10 +2084,18 @@ export class AppUI {
               this.timelineCutoffYear = y;
               this.refreshAll();
             }
-            this.globe.markersAndArcs.triggerArrivalBurst(stop.lat, stop.lng, stop.shoreType === 'beyond' ? '#7dd3fc' : '#fef3c7');
+            this.globe.markersAndArcs.triggerArrivalBurst(stop.lat, stop.lng, stop.shoreType === 'beyond' ? '#91C5DB' : '#D8BD88');
             this.selectedFootprintId = stop.id;
             this.globe.markersAndArcs.setSelectedFootprint(stop.id);
             this.globe.flyToLatLng(stop.lat, stop.lng, 185);
+            const subMain = `${stop.city} · ${stop.country}`;
+            const subMeta = `${stop.date || ''} · ${stop.shoreType === 'beyond' ? '彼岸向往' : '此岸已至'}`;
+            if (this.el.cinemaSubtitleBar) {
+              this.el.cinemaSubtitleBar.classList.remove('hidden');
+              this.el.cinemaSubMain.textContent = subMain;
+              this.el.cinemaSubMeta.textContent = subMeta;
+            }
+            videoRecorder.setSubtitle(subMain, subMeta);
             this.playback.replayIndex++;
             this.playback.replayTimer = 2.4;
           }
@@ -1834,9 +2108,18 @@ export class AppUI {
       this.el.floatingCarrier.style.left = `${carrier.x.toFixed(1)}px`;
       this.el.floatingCarrier.style.top = `${carrier.y.toFixed(1)}px`;
       this.el.carrierIcon.innerHTML = getTransportSvg(this.playback.legs[this.playback.currentIndex]?.mode || 'flight', 15);
-      this.el.carrierRoute.textContent = `${carrier.fromCity} → ${carrier.toCity}`;
+      const routeTitle = `${carrier.fromCity} → ${carrier.toCity}`;
+      this.el.carrierRoute.textContent = routeTitle;
       const notePrefix = carrier.transportNote ? `${carrier.transportNote} · ` : `${carrier.modeLabel} · `;
-      this.el.carrierMeta.textContent = `${notePrefix}${carrier.currentKm.toLocaleString()} / ${carrier.totalKm.toLocaleString()} km`;
+      const routeMeta = `${notePrefix}${carrier.currentKm.toLocaleString()} / ${carrier.totalKm.toLocaleString()} km`;
+      this.el.carrierMeta.textContent = routeMeta;
+
+      if (this.el.cinemaSubtitleBar) {
+        this.el.cinemaSubtitleBar.classList.remove('hidden');
+        this.el.cinemaSubMain.textContent = routeTitle;
+        this.el.cinemaSubMeta.textContent = routeMeta;
+      }
+      videoRecorder.setSubtitle(routeTitle, routeMeta);
 
       if (this.el.chkLocalFollow.checked) {
         this.globe.followWorldPointSoftly(carrier.worldPos, delta);
@@ -1845,15 +2128,33 @@ export class AppUI {
       this.el.floatingCarrier.classList.add('hidden');
     }
 
-    if (labels && labels.length > 0) {
-      this.el.cityLabelsLayer.innerHTML = labels
-        .map((lb) => {
+    // DOM 复用池更新城市屏幕标签（彻底消除每帧重建 innerHTML 导致的频闪）
+    const activeIds = new Set();
+    if (labels && labels.length > 0 && !this.isPureEarthMode) {
+      for (const lb of labels) {
+        activeIds.add(lb.id);
+        let el = this._labelPool.get(lb.id);
+        const textKey = `${lb.order || ''}|${lb.city}|${lb.isSelected ? 1 : 0}`;
+        if (!el) {
+          el = document.createElement('div');
+          el.className = 'city-pin-label';
+          this.el.cityLabelsLayer.appendChild(el);
+          this._labelPool.set(lb.id, el);
+        }
+        if (el.dataset.textKey !== textKey) {
+          el.dataset.textKey = textKey;
+          el.className = `city-pin-label ${lb.isSelected ? 'is-selected' : ''}`;
           const orderHtml = lb.order ? `<span class="city-pin-order">${lb.order}</span>` : '';
-          return `<div class="city-pin-label ${lb.isSelected ? 'is-selected' : ''}" style="left:${lb.x.toFixed(1)}px;top:${lb.y.toFixed(1)}px;">${orderHtml}${escapeHtml(lb.city)}</div>`;
-        })
-        .join('');
-    } else {
-      this.el.cityLabelsLayer.innerHTML = '';
+          el.innerHTML = `${orderHtml}${escapeHtml(lb.city)}`;
+        }
+        el.style.transform = `translate3d(${lb.x.toFixed(1)}px, ${lb.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+      }
+    }
+    for (const [id, el] of this._labelPool.entries()) {
+      if (!activeIds.has(id)) {
+        el.remove();
+        this._labelPool.delete(id);
+      }
     }
   }
 
@@ -1923,6 +2224,10 @@ export class AppUI {
   }
 
   handleGlobeBackgroundClick() {
+    if (this.isPureEarthMode) {
+      this.el.pureEarthBar?.classList.toggle('hidden');
+      return;
+    }
     if (!this.el.rightDrawer.classList.contains('hidden') && !this.el.drawerViewMode.classList.contains('hidden')) {
       this.el.rightDrawer.classList.add('hidden');
       ambientSound.stop();

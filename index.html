@@ -6,7 +6,7 @@
   <title>无尽的彼岸 · Endless Shores | 个人旅行数字博物馆</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400;1,600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400;1,600&family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500&family=Noto+Serif+SC:wght@300;400;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles/main.css" />
   <script type="importmap">
     {
@@ -18,140 +18,222 @@
   </script>
 </head>
 <body>
-  <!-- 全屏 WebGL + UnrealBloom 3D 地球 -->
+  <!-- 全屏 WebGL 3D 地球 -->
   <div id="globe-canvas-container" aria-label="3D 交互地球"></div>
 
-  <!-- 3D 屏幕投影叠加层：动态移动载体 + 城市微距标签 -->
+  <!-- 首次打开文学开场序幕 (3秒淡入淡出) -->
+  <div id="intro-curtain" class="intro-curtain hidden" title="点击跳过">
+    <div class="intro-inner">
+      <div class="intro-en en-serif-italic">Endless Shores</div>
+      <div class="intro-zh">无尽的彼岸</div>
+      <div class="intro-sub">此岸已至，彼岸无尽。</div>
+    </div>
+  </div>
+
+  <!-- 3D 屏幕投影叠加层 -->
   <div id="overlay-layer">
     <div id="city-labels-layer"></div>
     <div id="floating-carrier" class="floating-carrier hidden">
-      <div class="carrier-pulse-ring"></div>
       <div class="carrier-icon" id="carrier-icon"></div>
       <div class="carrier-telemetry">
         <div class="carrier-route" id="carrier-route"></div>
-        <div class="carrier-meta" id="carrier-meta"></div>
+        <div class="carrier-meta mono-num" id="carrier-meta"></div>
       </div>
     </div>
   </div>
 
-  <!-- 沉浸模式恢复浮动按钮（仅沉浸模式时在右下角微弱显现） -->
+  <!-- 电影演播字幕条 -->
+  <div id="cinema-subtitle-bar" class="cinema-subtitle-bar hidden">
+    <div class="cinema-sub-main" id="cinema-sub-main"></div>
+    <div class="cinema-sub-meta mono-num" id="cinema-sub-meta"></div>
+  </div>
+
+  <!-- 纯净观星模式唤醒浮条（点击空白地球唤醒） -->
+  <div id="pure-earth-bar" class="pure-earth-bar glass-panel hidden">
+    <div class="pure-bar-title">
+      <span class="en-serif-italic">Pure Earth</span>
+      <span class="pure-bar-sub">纵使停留原地，世界依然生生不息</span>
+    </div>
+    <div class="pure-bar-controls">
+      <label class="pure-ctrl-chip"><span>自转</span><input type="range" id="pure-rotate-speed" min="0" max="1.4" step="0.1" value="0.4" /></label>
+      <label class="pure-ctrl-chip"><input type="checkbox" id="pure-chk-clouds" checked /><span>云层</span></label>
+      <label class="pure-ctrl-chip"><input type="checkbox" id="pure-chk-stars" checked /><span>星空</span></label>
+      <label class="pure-ctrl-chip"><input type="checkbox" id="pure-chk-aurora" checked /><span>极光</span></label>
+      <label class="pure-ctrl-chip"><input type="checkbox" id="pure-chk-lights" checked /><span>灯火</span></label>
+      <button id="btn-pure-fullscreen" class="btn-plain-text">全屏</button>
+      <button id="btn-exit-pure-earth" class="btn-glass-pill">退出纯净</button>
+    </div>
+  </div>
+
+  <!-- 沉浸模式恢复入口 -->
   <button id="btn-exit-immersive" class="immersive-restore-btn hidden" title="退出沉浸模式 (H)">
     <span class="svg-slot" data-icon="eye"></span>
-    <span>退出沉浸 (H)</span>
+    <span>退出沉浸</span>
   </button>
 
   <!-- 球面点选提示条 -->
   <div id="picking-banner" class="picking-banner hidden">
     <span class="pulse-dot"></span>
-    <span>点击 3D 地球任意坐标即可拾取经纬度并自动识别疆域</span>
-    <button id="btn-cancel-pick" class="btn-ghost-xs">取消 (Esc)</button>
+    <span>点击地球任意位置拾取坐标</span>
+    <button id="btn-cancel-pick" class="btn-plain-text">取消</button>
   </div>
 
-  <!-- 顶部克制博物馆级导航栏（视觉减法：仅留品牌、核心数字、地球版本、漫游、沉浸与统一设置） -->
+  <!-- 顶部极简导航：Endless Shores 无尽的彼岸 | 悬浮统计 | ◉ 图层 · 漫游 · 沉浸 · ⚙ 设置 -->
   <header class="top-hud hud-auto-fade">
-    <div class="brand-pod glass-panel">
-      <div class="brand-orb"></div>
-      <div>
-        <div class="brand-kicker en-serif-italic">THIS SHORE ARRIVED · INFINITE BEYOND</div>
-        <h1 class="brand-title"><span class="en-serif-italic">Endless Shores</span> <span class="brand-zh">无尽的彼岸</span></h1>
+    <div class="brand-pod">
+      <span class="svg-slot" data-icon="brandLogo"></span>
+      <div class="brand-title-col">
+        <div class="brand-text-wrap">
+          <span class="brand-en en-serif-italic">Endless Shores</span>
+          <span class="brand-zh">无尽的彼岸</span>
+        </div>
+        <div class="brand-motto">此岸已至，彼岸无尽。</div>
       </div>
     </div>
 
-    <!-- 极简数字统计舱 -->
-    <div class="stats-pod glass-panel" id="stats-pod" title="悬停查看此岸各交通方式里程分布">
+    <!-- 中央悬浮极简统计（纯字无边框） -->
+    <div class="stats-pod" id="stats-pod" title="悬停查看各交通方式里程">
       <div class="stat-item">
-        <span class="stat-value accent-gold" id="stat-this-shore">0</span>
+        <span class="stat-value accent-champagne mono-num" id="stat-this-shore">0</span>
         <span class="stat-label">此岸</span>
       </div>
-      <div class="stat-divider"></div>
       <div class="stat-item">
-        <span class="stat-value accent-cyan" id="stat-beyond-shore">0 <small class="infinity-sym">∞</small></span>
+        <span class="stat-value accent-glacier mono-num" id="stat-beyond-shore">0 <small class="infinity-sym">∞</small></span>
         <span class="stat-label">彼岸</span>
       </div>
-      <div class="stat-divider"></div>
       <div class="stat-item">
-        <span class="stat-value" id="stat-countries">0</span>
+        <span class="stat-value mono-num" id="stat-countries">0</span>
         <span class="stat-label">国家</span>
       </div>
-      <div class="stat-divider"></div>
       <div class="stat-item">
-        <span class="stat-value" id="stat-km">0</span>
-        <span class="stat-label">里程 (km)</span>
+        <span class="stat-value mono-num" id="stat-km">0</span>
+        <span class="stat-label">里程 km</span>
       </div>
-      <div class="transport-breakdown-popover" id="transport-breakdown"></div>
+      <div class="transport-breakdown-popover glass-panel" id="transport-breakdown"></div>
     </div>
 
-    <!-- 克制右上角控制舱 -->
-    <div class="actions-pod glass-panel">
-      <span id="save-status-pill" class="save-status-pill" title="已开启图数分离存储与自动历史快照">
+    <!-- 右侧极简无框图标区（彻底避免移动端截断） -->
+    <div class="actions-pod">
+      <span id="save-status-pill" class="save-status-pill" title="图数分离存储与自动快照已开启">
         <i class="save-dot"></i>
-        <span id="save-status-text">已存档</span>
       </span>
 
-      <div class="mode-segmented" role="group" aria-label="地球版本">
-        <button class="mode-btn active" data-edition="splendid" title="山脉法线 + 城市夜光 + 极光 + 星轨">华丽</button>
-        <button class="mode-btn" data-edition="physical" title="纯粹自然山川地形、海洋与云层">自然</button>
-        <button class="mode-btn" data-edition="political" title="全球 177 国与中国 35 省行政区划">行政</button>
+      <div class="layer-picker-wrap">
+        <button id="btn-layer-picker" class="nav-icon-btn" title="切换地球图层：华丽 / 自然 / 行政">
+          <span class="svg-slot" data-icon="layers"></span>
+          <span class="nav-btn-label" id="current-edition-label">华丽</span>
+        </button>
+        <div id="layer-popover" class="layer-popover glass-panel hidden">
+          <div class="layer-pop-title">地球视图</div>
+          <button class="layer-opt-btn active" data-edition="splendid">
+            <strong>华丽</strong>
+            <small>卫星光影 · 城市灯火 · 极光</small>
+          </button>
+          <button class="layer-opt-btn" data-edition="physical">
+            <strong>自然</strong>
+            <small>3D 真实山脉突起 · 海洋云层</small>
+          </button>
+          <button class="layer-opt-btn" data-edition="political">
+            <strong>行政</strong>
+            <small>全球国界省界 · 放大路网城市</small>
+          </button>
+        </div>
       </div>
 
-      <button id="btn-wander" class="hud-icon-btn wander-btn" title="随机停留在某处过去，偶然重逢过去的自己">
+      <div class="layer-picker-wrap">
+        <button id="btn-dynamics-picker" class="nav-icon-btn" title="昼夜时刻与四季积雪植被">
+          <span class="svg-slot" data-icon="clock"></span>
+          <span class="nav-btn-label">时令</span>
+        </button>
+        <div id="dynamics-popover" class="dynamics-popover glass-panel hidden">
+          <div class="layer-pop-title">真实昼夜与四季植被</div>
+          <div class="astro-ctrl-block">
+            <div class="astro-row">
+              <label><input type="checkbox" id="chk-realtime-sun" checked /> 实时太阳昼夜</label>
+              <span class="mono-num astro-badge" id="astro-utc-readout">UTC</span>
+            </div>
+            <div class="env-row" id="manual-utc-row">
+              <label>手动时刻</label>
+              <input type="range" id="slider-utc-hour" min="0" max="24" step="0.25" value="12" />
+            </div>
+            <div class="astro-row" style="margin-top:6px;">
+              <label><input type="checkbox" id="chk-realtime-month" checked /> 当季积雪与植被</label>
+              <span class="mono-num astro-badge" id="astro-month-readout">12月</span>
+            </div>
+            <div class="env-row" id="manual-month-row">
+              <label>观测月份</label>
+              <input type="range" id="slider-season-month" min="1" max="12" step="0.5" value="12" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <button id="btn-pure-earth" class="nav-icon-btn" title="纯净地球模式 (快捷键 P)">
+        <span class="svg-slot" data-icon="pureEarth"></span>
+        <span class="nav-btn-label">纯净</span>
+      </button>
+
+      <button id="btn-wander" class="nav-icon-btn" title="漫游：偶然重逢过去的自己">
         <span class="svg-slot" data-icon="wander"></span>
-        <span>漫游</span>
+        <span class="nav-btn-label">漫游</span>
       </button>
 
-      <button id="btn-immersive" class="hud-icon-btn" title="沉浸模式：隐藏全部面板让地球成为主角 (快捷键 H)">
+      <button id="btn-immersive" class="nav-icon-btn" title="沉浸模式 (快捷键 H)">
         <span class="svg-slot" data-icon="eye"></span>
-        <span>沉浸</span>
+        <span class="nav-btn-label">沉浸</span>
       </button>
 
-      <button id="btn-open-settings" class="hud-icon-btn" title="统一设置：光影、导入导出、历史快照与云同步">
+      <button id="btn-open-settings" class="nav-icon-btn" title="博物馆设置与档案">
         <span class="svg-slot" data-icon="settings"></span>
-        <span>设置</span>
       </button>
     </div>
   </header>
 
-  <!-- 统一博物馆设置抽屉（收拢光影、海报、勋章、导入导出、脱敏分享、历史快照恢复与云同步） -->
+  <!-- 统一博物馆设置抽屉 -->
   <aside id="settings-drawer" class="settings-drawer glass-panel hidden">
     <div class="drawer-header">
-      <h2><span class="en-serif-italic" style="margin-right:6px;">Museum Settings</span> 博物馆设置与档案</h2>
+      <h2><span class="en-serif-italic" style="margin-right:6px;">Settings</span> 馆藏设置与档案</h2>
       <button id="btn-close-settings" class="btn-icon-close">✕</button>
     </div>
     <div class="drawer-body">
       <div class="settings-group">
-        <div class="settings-group-title">光影与氛围</div>
+        <div class="settings-group-title">光影与序幕</div>
         <div class="env-row">
-          <label>晨昏线太阳角度</label>
+          <label>太阳晨昏线角度</label>
           <input type="range" id="slider-sun" min="-180" max="180" value="35" />
         </div>
         <div class="env-row">
-          <label>HDR 光学泛光强度</label>
-          <input type="range" id="slider-bloom" min="0" max="1.8" step="0.05" value="0.92" />
+          <label>光学泛光强度</label>
+          <input type="range" id="slider-bloom" min="0" max="1.6" step="0.05" value="0.78" />
         </div>
         <div class="env-toggles">
-          <label><input type="checkbox" id="chk-clouds" checked /> 动态体积云层</label>
-          <label><input type="checkbox" id="chk-autorotate" checked /> 星球缓慢自转</label>
+          <label><input type="checkbox" id="chk-clouds" checked /> 动态云层</label>
+          <label><input type="checkbox" id="chk-autorotate" checked /> 地球缓慢自转</label>
         </div>
+        <button id="btn-replay-intro" class="btn-plain-text" style="margin-top:8px;">重温开场序幕</button>
       </div>
 
       <div class="settings-group">
-        <div class="settings-group-title">馆藏纪念</div>
+        <div class="settings-group-title">馆藏纪念与分享导出</div>
         <div class="settings-btn-row">
-          <button id="btn-poster" class="btn-cyber-ghost full-w">
-            <span class="svg-slot" data-icon="camera"></span> 生成星球纪念海报
+          <button id="btn-poster" class="btn-glass-pill full-w">
+            <span class="svg-slot" data-icon="camera"></span> 海报
           </button>
-          <button id="btn-achievements" class="btn-cyber-ghost full-w">
-            <span class="svg-slot" data-icon="award"></span> 荣誉勋章 <em class="pill-count" id="ach-count-pill">0/6</em>
+          <button id="btn-export-video" class="btn-glass-pill full-w">
+            <span class="svg-slot" data-icon="video"></span> 录制视频
+          </button>
+          <button id="btn-achievements" class="btn-glass-pill full-w">
+            <span class="svg-slot" data-icon="award"></span> 勋章 <em class="pill-count mono-num" id="ach-count-pill">0/6</em>
           </button>
         </div>
       </div>
 
       <div class="settings-group">
-        <div class="settings-group-title">数据安全、私人导出与公开分享</div>
+        <div class="settings-group-title">数据安全、私人档案与公开分享</div>
         <div class="settings-btn-col">
-          <button id="btn-export-private" class="btn-cyber-primary full-w">导出完整私人档案（含原图与随笔）</button>
-          <button id="btn-export-public" class="btn-cyber-ghost full-w">导出公开分享版（隐藏精确坐标/未来彼岸/随笔）</button>
-          <label class="btn-cyber-ghost full-w" style="cursor:pointer;">
+          <button id="btn-export-private" class="btn-glass-pill full-w">导出完整私人档案（含摄影原图与随笔）</button>
+          <button id="btn-export-public" class="btn-plain-text full-w" style="text-align:left;padding:6px 4px;">导出公开分享版（隐藏精确坐标、未来彼岸与随笔）</button>
+          <label class="btn-plain-text full-w" style="cursor:pointer;text-align:left;padding:6px 4px;">
             一键导入 JSON 足迹档案
             <input type="file" id="input-import-json" accept=".json,application/json" hidden />
           </label>
@@ -160,60 +242,75 @@
 
       <div class="settings-group">
         <div class="settings-group-title">
-          <span>自动历史快照与版本恢复</span>
-          <button id="btn-create-snapshot" class="btn-ghost-xs">立即快照</button>
+          <span>自动历史快照</span>
+          <button id="btn-create-snapshot" class="btn-plain-text">立即快照</button>
         </div>
         <div id="snapshots-list" class="snapshots-list"></div>
       </div>
 
       <div class="settings-group">
-        <div class="settings-group-title">跨设备同步（可选 GitHub 私有 Gist）</div>
-        <input type="password" id="input-gist-token" placeholder="GitHub Token (仅需 gist 权限，本地保存)" />
-        <input type="text" id="input-gist-id" placeholder="Gist ID（首次留空自动创建）" style="margin-top:6px;" />
-        <div class="settings-btn-row" style="margin-top:7px;">
-          <button id="btn-gist-push" class="btn-cyber-ghost btn-sm full-w">上传同步</button>
-          <button id="btn-gist-pull" class="btn-cyber-ghost btn-sm full-w">拉取恢复</button>
+        <div class="settings-group-title">
+          <span>跨设备同步（私有 Gist）</span>
+          <button type="button" id="btn-toggle-gist-guide" class="btn-plain-text">如何获取 Token？</button>
+        </div>
+
+        <!-- 可拉起的获取 Token 极简指南 -->
+        <div id="gist-token-guide" class="gist-guide hidden">
+          <ol>
+            <li>点击下方链接前往 GitHub（已自动勾选 <code>gist</code> 权限）：<br/>
+              <a href="https://github.com/settings/tokens/new?description=EndlessShoresSync&scopes=gist" target="_blank" rel="noopener">打开 GitHub Token 创建页 ↗</a>
+            </li>
+            <li>通过邮件验证后滑到底部点击 <strong>Generate token</strong>。</li>
+            <li>复制 <code>ghp_...</code> 密钥粘贴到下方输入框即可（首次同步留空 Gist ID 会自动创建私有存档）。</li>
+          </ol>
+        </div>
+
+        <input type="password" id="input-gist-token" placeholder="GitHub Token (仅需 gist 权限)" />
+        <input type="text" id="input-gist-id" placeholder="Gist ID（首次留空自动生成）" style="margin-top:6px;" />
+        <div class="settings-btn-row" style="margin-top:8px;">
+          <button id="btn-gist-push" class="btn-glass-pill full-w">上传同步</button>
+          <button id="btn-gist-pull" class="btn-glass-pill full-w">拉取恢复</button>
         </div>
       </div>
 
       <div class="settings-group">
-        <div class="settings-group-title">示例管理</div>
+        <div class="settings-group-title">档案维护</div>
         <div class="settings-btn-row">
-          <button id="btn-load-demo" class="btn-ghost-xs full-w">加载演示档案</button>
-          <button id="btn-clear-all" class="btn-ghost-xs danger-text full-w">清空全部数据</button>
+          <button id="btn-load-demo" class="btn-plain-text full-w">加载演示档案</button>
+          <button id="btn-clear-all" class="btn-plain-text danger-text full-w">清空全部数据</button>
         </div>
       </div>
     </div>
   </aside>
 
   <!-- 单次行程局部微距舞台 -->
-  <section id="local-trip-stage" class="local-trip-stage glass-panel hidden" aria-label="单次行程局部放大">
+  <section id="local-trip-stage" class="local-trip-stage glass-panel hidden">
     <div class="local-stage-header">
-      <div class="local-badge">局部沙盘</div>
       <div class="local-titles">
         <h2 id="local-trip-title"></h2>
-        <span id="local-trip-meta"></span>
+        <span id="local-trip-meta" class="mono-num"></span>
       </div>
       <div class="local-stage-controls">
-        <button id="btn-local-play" class="btn-cyber-primary">演播行程</button>
-        <button id="btn-local-replay" class="btn-cyber-ghost">重播</button>
+        <button id="btn-local-play" class="btn-glass-pill">演播</button>
+        <button id="btn-local-replay" class="btn-plain-text">重播</button>
+        <button id="btn-local-record" class="btn-plain-text" title="录制此行程并导出分享视频">录视频</button>
         <label class="follow-toggle"><input type="checkbox" id="chk-local-follow" checked /> <span>跟随</span></label>
-        <button id="btn-exit-local" class="btn-exit-local">返回全球</button>
+        <button id="btn-exit-local" class="btn-plain-text accent-champagne">返回全球</button>
       </div>
     </div>
     <div id="local-route-chain" class="local-route-chain"></div>
   </section>
 
-  <!-- 左侧导航舱：克制极简索引 -->
+  <!-- 左侧极简索引抽屉 -->
   <aside id="left-sidebar" class="left-sidebar glass-panel hud-auto-fade">
     <div class="sidebar-top-actions">
-      <button id="btn-new-footprint" class="btn-cyber-primary full-w">
-        <span class="svg-slot" data-icon="plus"></span> 记录此岸 / 彼岸
+      <button id="btn-new-footprint" class="btn-glass-pill full-w">
+        <span class="svg-slot" data-icon="plus"></span> 记录足迹
       </button>
-      <button id="btn-toggle-pick" class="btn-cyber-ghost" title="直接在 3D 地球表面点选坐标">
+      <button id="btn-toggle-pick" class="btn-plain-text" title="在地球表面点选">
         <span class="svg-slot" data-icon="crosshair"></span> 点选
       </button>
-      <button id="btn-random-beyond" class="btn-cyber-ghost beyond-btn-tint" title="在无穷地球表面随机邂逅一处彼岸">
+      <button id="btn-random-beyond" class="btn-plain-text accent-glacier" title="随机邂逅彼岸">
         <span class="svg-slot" data-icon="sparkles"></span> 彼岸
       </button>
     </div>
@@ -224,9 +321,9 @@
     </div>
 
     <div class="sidebar-tabs sidebar-tabs-3">
-      <button class="tab-btn active" data-tab="trips">行程 <span id="tab-count-trips">0</span></button>
-      <button class="tab-btn" data-tab="this">此岸 <span id="tab-count-this">0</span></button>
-      <button class="tab-btn" data-tab="beyond">彼岸 <span id="tab-count-beyond">0</span></button>
+      <button class="tab-btn active" data-tab="trips">行程 <span class="mono-num" id="tab-count-trips">0</span></button>
+      <button class="tab-btn" data-tab="this">此岸 <span class="mono-num" id="tab-count-this">0</span></button>
+      <button class="tab-btn" data-tab="beyond">彼岸 <span class="mono-num" id="tab-count-beyond">0</span></button>
     </div>
 
     <div id="trips-list-container" class="sidebar-list"></div>
@@ -234,24 +331,22 @@
     <div id="beyond-list-container" class="sidebar-list hidden"></div>
   </aside>
 
-  <button id="btn-collapse-left" class="sidebar-collapse-handle hud-auto-fade" title="收起/展开左侧栏">◀</button>
+  <button id="btn-collapse-left" class="sidebar-collapse-handle hud-auto-fade" title="收起/展开左侧栏">‹</button>
 
-  <!-- 右侧杂志感城市手账 & 编辑表单抽屉 -->
+  <!-- 右侧杂志手账 & 编辑表单 -->
   <aside id="right-drawer" class="right-drawer glass-panel hidden">
     <div class="drawer-header">
       <h2 id="drawer-title">城市记忆</h2>
-      <button id="btn-close-drawer" class="btn-icon-close" aria-label="关闭抽屉">✕</button>
+      <button id="btn-close-drawer" class="btn-icon-close">✕</button>
     </div>
 
-    <!-- 杂志感城市详情卡片 -->
     <div id="drawer-view-mode" class="drawer-body drawer-magazine hidden"></div>
 
-    <!-- 新建 / 编辑表单 -->
     <form id="footprint-form" class="drawer-body hidden">
       <input type="hidden" id="form-fp-id" />
 
       <div class="form-section">
-        <label class="form-label">足迹生命状态</label>
+        <label class="form-label">足迹状态</label>
         <div class="status-picker-grid" id="form-status-picker">
           <button type="button" class="shore-btn active" data-status="arrived">此岸 · 已抵达</button>
           <button type="button" class="shore-btn" data-status="beyond">彼岸 · 向往中</button>
@@ -264,27 +359,27 @@
         <label class="form-label">所属行程专辑</label>
         <div class="trip-select-row">
           <select id="form-trip-select"><option value="">— 独立记录 —</option></select>
-          <button type="button" id="btn-quick-new-trip" class="btn-cyber-ghost">+ 新行程</button>
+          <button type="button" id="btn-quick-new-trip" class="btn-plain-text">+ 新行程</button>
         </div>
         <div id="inline-new-trip-box" class="inline-new-trip hidden">
-          <input type="text" id="input-new-trip-title" placeholder="行程名称，如：2027 欧洲剧院与球场纪行" />
+          <input type="text" id="input-new-trip-title" placeholder="行程名称" />
           <input type="text" id="input-new-trip-sub" placeholder="一句话题记（选填）" />
           <div class="inline-trip-btns">
-            <button type="button" id="btn-confirm-new-trip" class="btn-cyber-primary btn-sm">创建并选中</button>
-            <button type="button" id="btn-cancel-new-trip" class="btn-ghost-xs">取消</button>
+            <button type="button" id="btn-confirm-new-trip" class="btn-glass-pill btn-sm">创建</button>
+            <button type="button" id="btn-cancel-new-trip" class="btn-plain-text">取消</button>
           </div>
         </div>
       </div>
 
       <div class="form-grid-2">
         <div class="form-section origin-search-wrap">
-          <label class="form-label">城市 / 地点名 *</label>
-          <input type="text" id="form-city" required placeholder="输入地名搜坐标，或仅填名字+经纬度" autocomplete="off" />
+          <label class="form-label">城市 / 地点 *</label>
+          <input type="text" id="form-city" required placeholder="输入地名或仅填名字+经纬度" autocomplete="off" />
           <div id="form-city-suggestions" class="search-dropdown hidden"></div>
         </div>
         <div class="form-section">
-          <label class="form-label">国家 / 地区（可自动识别）</label>
-          <input type="text" id="form-country" placeholder="自动识别或手动填写" />
+          <label class="form-label">国家 / 地区</label>
+          <input type="text" id="form-country" placeholder="可自动识别" />
         </div>
       </div>
 
@@ -295,7 +390,7 @@
         </div>
         <div class="form-section">
           <label class="form-label">纬度 *</label>
-          <input type="text" inputmode="decimal" id="form-lat" required placeholder="30.05 或粘贴坐标" />
+          <input type="text" inputmode="decimal" id="form-lat" required placeholder="30.05" />
         </div>
         <div class="form-section">
           <label class="form-label">经度 *</label>
@@ -310,7 +405,7 @@
 
       <div class="form-grid-2">
         <div class="form-section origin-search-wrap">
-          <label class="form-label">出发城市（生成航线）</label>
+          <label class="form-label">出发城市</label>
           <input type="text" id="form-origin-city" placeholder="留空无连线" autocomplete="off" />
           <input type="hidden" id="form-origin-lat" />
           <input type="hidden" id="form-origin-lng" />
@@ -318,28 +413,28 @@
         </div>
         <div class="form-section">
           <label class="form-label">航班 / 车次备注</label>
-          <input type="text" id="form-transport-note" placeholder="如 MU5401 / G89" />
+          <input type="text" id="form-transport-note" placeholder="如 MU5401" />
         </div>
       </div>
 
       <div class="form-grid-3">
         <div class="form-section">
-          <label class="form-label">造访 / 计划日期</label>
+          <label class="form-label">日期</label>
           <input type="date" id="form-date" required />
         </div>
         <div class="form-section">
-          <label class="form-label">造访次数（同心圆）</label>
+          <label class="form-label">造访次数</label>
           <input type="number" min="1" max="20" id="form-visit-count" value="1" />
         </div>
         <div class="form-section">
-          <label class="form-label">城市环境音</label>
+          <label class="form-label">环境音</label>
           <select id="form-ambient-sound">
             <option value="">静音</option>
             <option value="ocean">海浪拍岸</option>
             <option value="rain">微雨夜巷</option>
             <option value="accordion">街头手风琴</option>
             <option value="breeze">山谷清风</option>
-            <option value="stadium">球场 / 剧场氛围</option>
+            <option value="stadium">球场氛围</option>
           </select>
         </div>
       </div>
@@ -350,18 +445,18 @@
           <input type="text" id="form-song" placeholder="如：Clair de Lune" />
         </div>
         <div class="form-section">
-          <label class="form-label">票根信息（机票 / 球票 / 剧票）</label>
-          <input type="text" id="form-ticket" placeholder="如：歌剧魅影 · 3排12座" />
+          <label class="form-label">票根纪念</label>
+          <input type="text" id="form-ticket" placeholder="机票 / 球票 / 剧票" />
         </div>
       </div>
 
       <div class="form-section">
-        <label class="form-label">私人随笔与故事</label>
-        <textarea id="form-notes" rows="3" placeholder="写下那一刻的晚风、日落与心境..."></textarea>
+        <label class="form-label">私人随笔</label>
+        <textarea id="form-notes" rows="3" placeholder="写下那一刻的晚风与心境..."></textarea>
       </div>
 
       <div class="form-section">
-        <label class="form-label">摄影作品（原图分离存入本地媒体库）</label>
+        <label class="form-label">摄影作品</label>
         <label class="photo-upload-zone">
           <input type="file" id="form-photo-input" accept="image/*" multiple hidden />
           <span>选择摄影作品上传</span>
@@ -370,82 +465,86 @@
       </div>
 
       <div class="form-footer-btns">
-        <button type="submit" class="btn-cyber-primary full-w">保存记忆</button>
+        <button type="submit" class="btn-glass-pill full-w">保存记忆</button>
       </div>
     </form>
   </aside>
 
-  <!-- 局部演播轻量到站微浮卡 -->
+  <!-- 局部演播到站轻量微浮卡 -->
   <div id="local-arrival-card" class="local-arrival-card glass-panel hidden">
     <div class="arrival-card-head">
       <div class="arrival-title-wrap">
         <span id="arrival-badge-icon" class="arrival-icon"></span>
         <div>
           <div id="arrival-city-title" class="arrival-city"></div>
-          <div id="arrival-leg-sub" class="arrival-sub"></div>
+          <div id="arrival-leg-sub" class="arrival-sub mono-num"></div>
         </div>
       </div>
       <button type="button" id="btn-close-arrival" class="btn-icon-close">✕</button>
     </div>
     <p id="arrival-note-snippet" class="arrival-snippet"></p>
     <div class="arrival-card-footer">
-      <button type="button" id="btn-open-arrival-detail" class="btn-cyber-ghost btn-sm full-w">翻开杂志卡片</button>
+      <button type="button" id="btn-open-arrival-detail" class="btn-plain-text">翻开杂志卡片 →</button>
     </div>
   </div>
 
-  <!-- 「彼岸已成此岸」专属纪念仪式幕布 -->
+  <!-- 「彼岸已成此岸」纪念仪式幕布 -->
   <div id="ceremony-overlay" class="ceremony-overlay hidden">
     <div class="ceremony-card glass-panel">
       <div class="ceremony-kicker en-serif-italic">BEYOND BECOMES THIS SHORE</div>
       <h2 class="ceremony-title">彼岸已成此岸。</h2>
-      <p class="ceremony-days" id="ceremony-days-text">你用了 387 天，抵达了曾经向往的地方。</p>
+      <p class="ceremony-days" id="ceremony-days-text"></p>
       <div class="ceremony-wish-box" id="ceremony-wish-box">
         <div class="ceremony-wish-label">当初收藏它时写下的话</div>
         <blockquote id="ceremony-wish-quote"></blockquote>
       </div>
-      <button type="button" id="btn-close-ceremony" class="btn-cyber-primary" style="margin-top:16px;">收入此岸馆藏</button>
+      <button type="button" id="btn-close-ceremony" class="btn-glass-pill" style="margin-top:18px;">收入此岸馆藏</button>
     </div>
   </div>
 
-  <!-- 浪漫「漫游」重逢卡片（点击漫游后静谧浮现，无任何统计与成就干扰） -->
+  <!-- 浪漫「漫游」重逢卡片 -->
   <div id="wander-card" class="wander-card glass-panel hidden">
     <div class="wander-kicker en-serif-italic">WANDER · SERENDIPITY</div>
     <div id="wander-photo-wrap" class="wander-photo-wrap hidden">
       <img id="wander-photo" src="" alt="" />
     </div>
     <h3 id="wander-city" class="wander-city"></h3>
-    <div id="wander-date" class="wander-date"></div>
+    <div id="wander-date" class="wander-date mono-num"></div>
     <p id="wander-quote" class="wander-quote"></p>
     <div class="wander-actions">
-      <button type="button" id="btn-wander-next" class="btn-cyber-ghost btn-sm">再漫游一处</button>
-      <button type="button" id="btn-exit-wander" class="btn-ghost-xs">回到博物馆</button>
+      <button type="button" id="btn-wander-next" class="btn-plain-text accent-champagne">再漫游一处</button>
+      <button type="button" id="btn-exit-wander" class="btn-plain-text">回到博物馆</button>
     </div>
   </div>
 
-  <!-- 手机端专属底部快捷操作坞（仅 <=768px 显示） -->
-  <nav id="mobile-dock" class="mobile-dock glass-panel" aria-label="移动端快捷导航">
+  <!-- 手机端极简底栏 -->
+  <nav id="mobile-dock" class="mobile-dock" aria-label="移动端快捷导航">
     <button type="button" class="mobile-dock-btn" data-mobile-panel="trips">行程</button>
     <button type="button" class="mobile-dock-btn" data-mobile-panel="this">此岸</button>
     <button type="button" class="mobile-dock-btn" data-mobile-panel="beyond">彼岸</button>
-    <button type="button" class="mobile-dock-btn accent" id="btn-mobile-add">+ 记录</button>
+    <button type="button" class="mobile-dock-btn accent-champagne" id="btn-mobile-add">+ 记录</button>
   </nav>
 
-  <!-- 底部极简遥测 & Time Machine 人生时间轴 -->
+  <!-- 底部极简贯穿式时间刻度轴（Time Machine） -->
   <footer class="bottom-hud hud-auto-fade">
-    <div class="telemetry-pill glass-panel">
-      <span class="telemetry-dot"></span>
+    <div class="telemetry-pill mono-num">
       <span id="telemetry-coords">28.00° N · 108.00° E</span>
-      <span class="telemetry-sep">|</span>
+      <span class="telemetry-sep">/</span>
       <span id="telemetry-country">探测球面坐标</span>
     </div>
 
-    <div class="timeline-bar glass-panel">
-      <button id="btn-replay-life" class="btn-tour-play" title="从第一次旅行开始，重新播放自己走过的世界">
+    <div class="time-ruler-wrap">
+      <button id="btn-replay-life" class="btn-ruler-play" title="Replay my life">
         <span class="svg-slot" data-icon="play"></span>
-        <span class="en-serif-italic">Replay my life</span>
       </button>
-      <button id="btn-tour-speed" class="btn-ghost-xs" title="切换演播倍速">1.0x</button>
-      <div id="time-machine-years" class="time-machine-years"></div>
+      <button id="btn-tour-speed" class="btn-ruler-speed mono-num hidden" title="切换演播倍速">1.0x</button>
+
+      <div class="time-ruler-track">
+        <div class="time-ruler-line"></div>
+        <div id="time-machine-years" class="time-ruler-nodes"></div>
+      </div>
+
+      <div class="time-ruler-active-year" id="active-year-display">全部时光</div>
     </div>
   </footer>
 
@@ -480,15 +579,15 @@
           </div>
         </div>
         <div class="trip-modal-footer">
-          <button type="button" id="btn-delete-trip-only" class="btn-ghost-xs danger-text">仅删专辑</button>
-          <button type="button" id="btn-delete-trip-all" class="btn-ghost-xs danger-text">连带站点删除</button>
-          <button type="submit" class="btn-cyber-primary" style="margin-left:auto;">保存修改</button>
+          <button type="button" id="btn-delete-trip-only" class="btn-plain-text danger-text">仅删专辑</button>
+          <button type="button" id="btn-delete-trip-all" class="btn-plain-text danger-text">连带站点删除</button>
+          <button type="submit" class="btn-glass-pill" style="margin-left:auto;">保存修改</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- 荣誉勋章墙弹窗 -->
+  <!-- 荣誉勋章墙 -->
   <div id="achievements-modal" class="modal-backdrop hidden">
     <div class="modal-card glass-panel">
       <div class="modal-header">
@@ -502,13 +601,13 @@
     </div>
   </div>
 
-  <!-- 摄影大图 / 海报灯箱 -->
+  <!-- 影像与海报灯箱 -->
   <div id="lightbox-modal" class="modal-backdrop hidden">
     <div class="lightbox-card glass-panel">
       <div class="modal-header">
         <h3 id="lightbox-title">影像预览</h3>
         <div class="lightbox-actions">
-          <a id="btn-download-poster" class="btn-cyber-primary btn-sm hidden" download="无尽的彼岸-星球纪念海报.png">下载高清海报</a>
+          <a id="btn-download-poster" class="btn-glass-pill btn-sm hidden" download="无尽的彼岸-星球纪念海报.png">下载高清海报</a>
           <button id="btn-close-lightbox" class="btn-icon-close">✕</button>
         </div>
       </div>

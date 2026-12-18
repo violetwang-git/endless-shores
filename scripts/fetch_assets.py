@@ -71,6 +71,10 @@ TEXTURE_SOURCES = {
     "assets/textures/earth_normal.jpg": [
         f"https://cdn.jsdelivr.net/gh/mrdoob/three.js@r162/examples/textures/planets/earth_normal_2048.jpg",
     ],
+    "assets/textures/earth_dem.jpg": [
+        "https://unpkg.com/three-globe@2.31.0/example/img/earth-topology.png",
+        "https://cdn.jsdelivr.net/gh/vasturiano/three-globe@master/example/img/earth-topology.png",
+    ],
     "assets/textures/earth_clouds.png": [
         f"https://cdn.jsdelivr.net/gh/mrdoob/three.js@r162/examples/textures/planets/earth_clouds_1024.png",
     ],

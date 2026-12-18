@@ -27,21 +27,49 @@ export class MarkersAndArcs {
 
     this.earthGroup.add(this.routesGroup, this.markersGroup, this.effectsGroup);
 
-    this.markerEntries = []; // { id, footprint, root, crystal, cage, rippleMat, beamMat, hitMesh, surfacePos, normal }
-    this.routeEntries = [];  // { id, leg, mesh, curve, uniforms }
-    this.burstSystems = [];  // 到站迸发粒子组
+    this.markerEntries = [];
+    this.routeEntries = [];
+    this.burstSystems = [];
+    this.trailParticles = []; // 演播移动载体星尘拖尾粒子
 
     this.focusedTripId = null;
     this.selectedFootprintId = null;
     this.hoveredFootprintId = null;
-    this.timelineYear = null; // Time Machine 选中年份（仅高亮当年，其余降低透明度）
-    this.isPlainMode = false; // 自然/行政版扁平朴素制图模式
+    this.timelineYear = null;
+    this.isPlainMode = false;
     this.lastFootprints = [];
     this.lastLegs = [];
-    this.activeCarrierState = null; // 当前正在演播的路段 { legId, progress }
+    this.activeCarrierState = null;
 
-    // 选点模式下的动态雷达预览准星环
     this._buildPreviewCrosshair();
+    this._buildGroundTracer();
+  }
+
+  _buildGroundTracer() {
+    // 高空飞线正下方的地面投影引导光斑
+    const geom = new THREE.PlaneGeometry(4.8, 4.8);
+    geom.rotateX(-Math.PI / 2);
+    this.groundTracerMat = new THREE.ShaderMaterial({
+      vertexShader: SONAR_RIPPLE_VERTEX,
+      fragmentShader: SONAR_RIPPLE_FRAGMENT,
+      uniforms: {
+        uTime: { value: 0 },
+        uPhase: { value: 0 },
+        uOpacity: { value: 0.72 },
+        uColor: { value: new THREE.Color('#D8BD88') },
+        uRingCount: { value: 1.0 },
+        uSlowExpand: { value: 0.0 },
+        uPlainMode: { value: 0.0 },
+        uYearFade: { value: 1.0 },
+      },
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+    });
+    this.groundTracer = new THREE.Mesh(geom, this.groundTracerMat);
+    this.groundTracer.visible = false;
+    this.effectsGroup.add(this.groundTracer);
   }
 
   _buildPreviewCrosshair() {
@@ -149,9 +177,9 @@ export class MarkersAndArcs {
     root.position.copy(surfacePos);
     root.quaternion.setFromUnitVectors(UP_AXIS, normal);
 
-    // 色彩哲学：此岸 = 温暖金白色微光；彼岸 = 冰蓝色呼吸光点；重复造访 = 同心圆
-    const primaryHex = isBeyond ? '#7dd3fc' : '#fef3c7';
-    const accentHex = isBeyond ? '#38bdf8' : isTraveling ? '#ffffff' : '#fbbf24';
+    // 此岸香槟金 #D8BD88；彼岸冰川蓝 #91C5DB
+    const primaryHex = isBeyond ? '#91C5DB' : '#D8BD88';
+    const accentHex = isBeyond ? '#91C5DB' : isTraveling ? '#E8E6E1' : '#D8BD88';
 
     // 1. 底部声呐/扩散波纹 & 重复造访同心圆
     const rippleSize = visitCount > 1 ? 5.6 : 4.6;
@@ -336,9 +364,9 @@ export class MarkersAndArcs {
       if (inTrip) {
         const yearFade = isTargetYear ? 1.0 : 0.15;
         const isBeyond = m.footprint.shoreType === 'beyond' || m.footprint.status === 'beyond' || m.footprint.status === 'upcoming';
-        m.crystalMat.color.set(isSelected ? '#ffffff' : isBeyond ? '#7dd3fc' : '#fef3c7');
+        m.crystalMat.color.set(isSelected ? '#E8E6E1' : isBeyond ? '#91C5DB' : '#D8BD88');
         m.crystalMat.opacity = (this.isPlainMode ? 0.9 : isBeyond ? 0.92 : 0.98) * yearFade;
-        m.rippleMat.uniforms.uColor.value.set(isSelected ? '#ffffff' : isBeyond ? '#38bdf8' : '#fbbf24');
+        m.rippleMat.uniforms.uColor.value.set(isSelected ? '#E8E6E1' : isBeyond ? '#91C5DB' : '#D8BD88');
         m.rippleMat.uniforms.uYearFade.value = yearFade;
         m.beamMat.opacity = (isSelected ? 0.88 : isBeyond ? 0.42 : 0.56) * yearFade;
         m.cageMat.opacity = (isBeyond ? 0.62 : 0.52) * yearFade;
@@ -478,7 +506,14 @@ export class MarkersAndArcs {
     }, 260);
   }
 
+  setVisible(visible) {
+    this.markersGroup.visible = Boolean(visible);
+    this.routesGroup.visible = Boolean(visible);
+    this.effectsGroup.visible = Boolean(visible);
+  }
+
   getHitMeshes() {
+    if (!this.markersGroup.visible) return [];
     return this.markerEntries.filter((m) => m.root.visible).map((m) => m.hitMesh);
   }
 
@@ -599,7 +634,65 @@ export class MarkersAndArcs {
       }
     }
 
-    // 3. 更新到站粒子迸发物理衰减
+    // 3. 更新演播期间的星尘拖尾粒子与高空地面投影光斑
+    this.groundTracerMat.uniforms.uTime.value = elapsed;
+    if (this.activeCarrierState) {
+      const entry = this.routeEntries.find((r) => r.id === this.activeCarrierState.legId);
+      if (entry && entry.mesh.visible) {
+        const t = THREE.MathUtils.clamp(this.activeCarrierState.progress, 0.002, 0.998);
+        const pos = entry.curve.getPointAt(t);
+
+        // 地面投影光斑：当移动物体位于高空时，同步贴地投影引导光环
+        const surfNormal = pos.clone().normalize();
+        this.groundTracer.position.copy(surfNormal.clone().multiplyScalar(EARTH_RADIUS + 0.16));
+        this.groundTracer.quaternion.setFromUnitVectors(UP_AXIS, surfNormal);
+        this.groundTracerMat.uniforms.uColor.value.set(entry.leg.isBeyond ? '#91C5DB' : '#D8BD88');
+        this.groundTracer.visible = entry.leg.mode === 'flight';
+
+        // 生成柔和星尘拖尾粒子（低频克制微光，防止触发 Bloom 泛光频闪）
+        if (Math.random() < 0.34) {
+          const pGeom = new THREE.SphereGeometry(0.10, 6, 6);
+          const pMat = new THREE.MeshBasicMaterial({
+            color: entry.leg.isBeyond ? 0x91c5db : 0xd8bd88,
+            transparent: true,
+            opacity: 0.38,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+          });
+          const pm = new THREE.Mesh(pGeom, pMat);
+          pm.position.copy(pos).add(
+            new THREE.Vector3(
+              (Math.random() - 0.5) * 0.16,
+              (Math.random() - 0.5) * 0.16,
+              (Math.random() - 0.5) * 0.16
+            )
+          );
+          this.effectsGroup.add(pm);
+          this.trailParticles.push({ mesh: pm, mat: pMat, age: 0, maxAge: 0.9 });
+        }
+      } else {
+        this.groundTracer.visible = false;
+      }
+    } else {
+      this.groundTracer.visible = false;
+    }
+
+    for (let i = this.trailParticles.length - 1; i >= 0; i--) {
+      const tp = this.trailParticles[i];
+      tp.age += delta;
+      if (tp.age >= tp.maxAge) {
+        this.effectsGroup.remove(tp.mesh);
+        tp.mesh.geometry.dispose();
+        tp.mat.dispose();
+        this.trailParticles.splice(i, 1);
+        continue;
+      }
+      const p = tp.age / tp.maxAge;
+      tp.mat.opacity = (1.0 - p) * 0.72;
+      tp.mesh.scale.setScalar(1.0 - p * 0.65);
+    }
+
+    // 4. 更新到站粒子迸发物理衰减
     for (let i = this.burstSystems.length - 1; i >= 0; i--) {
       const b = this.burstSystems[i];
       b.age += delta;

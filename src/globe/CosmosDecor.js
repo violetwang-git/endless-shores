@@ -95,9 +95,10 @@ export class CosmosDecor {
       return new THREE.Points(geom, mat);
     };
 
-    this.innerStars = createLayer(2400, 520, 950, 1.8);
-    this.outerStars = createLayer(1500, 950, 1650, 3.1);
-    this.starsGroup.add(this.innerStars, this.outerStars);
+    this.innerStars = createLayer(2200, 520, 980, 1.5);
+    this.outerStars = createLayer(900, 980, 1750, 2.8);
+    this.brightStars = createLayer(140, 650, 1400, 4.2);
+    this.starsGroup.add(this.innerStars, this.outerStars, this.brightStars);
   }
 
   _buildMilkyWayDust() {
@@ -192,21 +193,21 @@ export class CosmosDecor {
     }
     const eqGeom = new THREE.BufferGeometry().setFromPoints(eqPts);
     const eqMat = new THREE.LineBasicMaterial({
-      color: 0x38bdf8,
+      color: 0x91c5db,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.10,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     this.equatorRing = new THREE.Line(eqGeom, eqMat);
-    this.ringMaterials.push({ mat: eqMat, baseOpacity: 0.22 });
+    this.ringMaterials.push({ mat: eqMat, baseOpacity: 0.10 });
 
-    // 赤道外圈刻度短线（每 5° 一根，每 30° 加长）
+    // 精简辅助刻度：仅保留 4 个象限的极简定位短刻度
     const tickVerts = [];
-    for (let deg = 0; deg < 360; deg += 5) {
+    for (let deg = 0; deg < 360; deg += 90) {
       const rad = (deg * Math.PI) / 180;
       const inner = r1 + 0.8;
-      const outer = deg % 30 === 0 ? r1 + 4.2 : r1 + 2.1;
+      const outer = r1 + 3.2;
       tickVerts.push(
         Math.cos(rad) * inner, 0, Math.sin(rad) * inner,
         Math.cos(rad) * outer, 0, Math.sin(rad) * outer
@@ -215,38 +216,34 @@ export class CosmosDecor {
     const tickGeom = new THREE.BufferGeometry();
     tickGeom.setAttribute('position', new THREE.Float32BufferAttribute(tickVerts, 3));
     const tickMat = new THREE.LineBasicMaterial({
-      color: 0x7dd3fc,
-      transparent: true,
-      opacity: 0.34,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    this.tickRing = new THREE.LineSegments(tickGeom, tickMat);
-    this.ringMaterials.push({ mat: tickMat, baseOpacity: 0.34 });
-
-    // 2. 倾斜卫星遥测陀螺轨道环
-    const r2 = EARTH_RADIUS * 1.42;
-    const tiltPts = [];
-    for (let i = 0; i < segs; i += 2) {
-      const a1 = (i / segs) * Math.PI * 2;
-      const a2 = ((i + 1.1) / segs) * Math.PI * 2;
-      tiltPts.push(
-        new THREE.Vector3(Math.cos(a1) * r2, 0, Math.sin(a1) * r2),
-        new THREE.Vector3(Math.cos(a2) * r2, 0, Math.sin(a2) * r2)
-      );
-    }
-    const tiltGeom = new THREE.BufferGeometry().setFromPoints(tiltPts);
-    const tiltMat = new THREE.LineBasicMaterial({
-      color: 0x38bdf8,
+      color: 0x91c5db,
       transparent: true,
       opacity: 0.16,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    this.tiltedRing = new THREE.LineSegments(tiltGeom, tiltMat);
+    this.tickRing = new THREE.LineSegments(tickGeom, tickMat);
+    this.ringMaterials.push({ mat: tickMat, baseOpacity: 0.16 });
+
+    // 2. 倾斜极细轨道环
+    const r2 = EARTH_RADIUS * 1.42;
+    const tiltPts = [];
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      tiltPts.push(new THREE.Vector3(Math.cos(a) * r2, 0, Math.sin(a) * r2));
+    }
+    const tiltGeom = new THREE.BufferGeometry().setFromPoints(tiltPts);
+    const tiltMat = new THREE.LineBasicMaterial({
+      color: 0x91c5db,
+      transparent: true,
+      opacity: 0.06,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.tiltedRing = new THREE.Line(tiltGeom, tiltMat);
     this.tiltedRing.rotation.x = THREE.MathUtils.degToRad(24);
     this.tiltedRing.rotation.z = THREE.MathUtils.degToRad(-16);
-    this.ringMaterials.push({ mat: tiltMat, baseOpacity: 0.16 });
+    this.ringMaterials.push({ mat: tiltMat, baseOpacity: 0.06 });
 
     // 轨道环上的两颗微型遥测卫星光点
     const satGeom = new THREE.OctahedronGeometry(0.95, 0);

@@ -53,19 +53,26 @@ export class EarthModel {
     this.fallbackNight = makeTex(4, 8, 16);
     this.fallbackSpec = makeTex(140, 140, 140);
     this.fallbackNormal = makeTex(128, 128, 255);
+    this.fallbackDem = makeTex(0, 0, 0);
   }
 
   _buildSurfaceSphere() {
-    const geom = new THREE.SphereGeometry(EARTH_RADIUS, 128, 128);
+    // 均衡流畅的 192×144 球体分段，兼顾 3D 地形突起与全局 60fps 流畅度
+    const geom = new THREE.SphereGeometry(EARTH_RADIUS, 192, 144);
     this.surfaceUniforms = {
       uDayMap: { value: this.fallbackDay },
       uNightMap: { value: this.fallbackNight },
       uSpecMap: { value: this.fallbackSpec },
       uNormalMap: { value: this.fallbackNormal },
+      uDemMap: { value: this.fallbackDem },
+      uCloudMap: { value: this.fallbackDem },
+      uReliefScale: { value: 0.65 },
       uSunDir: { value: this.sunDir.clone() },
       uPhysicalMix: { value: 0.0 },
       uPoliticalMix: { value: 0.0 },
-      uZoomDetail: { value: 0.0 },
+      uSeasonPhase: { value: -0.5 },
+      uCloudShadowStrength: { value: 1.0 },
+      uCityLightsOpacity: { value: 1.0 },
       uTime: { value: 0 },
     };
 
@@ -114,13 +121,13 @@ export class EarthModel {
   }
 
   _buildAtmosphereShells() {
-    // 内层天蓝瑞利散射壳
-    const geomInner = new THREE.SphereGeometry(EARTH_RADIUS * 1.11, 96, 96);
+    // 减弱底部蓝色厚度，增强通透透明渐变
+    const geomInner = new THREE.SphereGeometry(EARTH_RADIUS * 1.095, 96, 96);
     this.atmosUniforms = {
-      uGlowColor: { value: new THREE.Color('#38bdf8') },
+      uGlowColor: { value: new THREE.Color('#60a5fa') },
       uSunDir: { value: this.sunDir.clone() },
-      uStrength: { value: 1.05 },
-      uRimPower: { value: 3.4 },
+      uStrength: { value: 0.82 },
+      uRimPower: { value: 3.8 },
     };
     this.atmosMat = new THREE.ShaderMaterial({
       vertexShader: ATMOSPHERE_VERTEX,
@@ -133,13 +140,12 @@ export class EarthModel {
     });
     this.atmosMesh = new THREE.Mesh(geomInner, this.atmosMat);
 
-    // 外层深空紫青泛光晕
-    const geomOuter = new THREE.SphereGeometry(EARTH_RADIUS * 1.19, 64, 64);
+    const geomOuter = new THREE.SphereGeometry(EARTH_RADIUS * 1.155, 64, 64);
     this.outerAtmosUniforms = {
       uGlowColor: { value: new THREE.Color('#6366f1') },
       uSunDir: { value: this.sunDir.clone() },
-      uStrength: { value: 0.42 },
-      uRimPower: { value: 4.8 },
+      uStrength: { value: 0.24 },
+      uRimPower: { value: 5.2 },
     };
     this.outerAtmosMat = new THREE.ShaderMaterial({
       vertexShader: ATMOSPHERE_VERTEX,
@@ -177,10 +183,15 @@ export class EarthModel {
       tex.anisotropy = 4;
       this.surfaceUniforms.uNormalMap.value = tex;
     });
+    loader.load('./assets/textures/earth_dem.jpg', (tex) => {
+      tex.anisotropy = 4;
+      this.surfaceUniforms.uDemMap.value = tex;
+    });
     loader.load('./assets/textures/earth_clouds.png', (tex) => {
       this.cloudMat.map = tune(tex);
       this.cloudMat.alphaMap = tex;
       this.cloudMat.needsUpdate = true;
+      this.surfaceUniforms.uCloudMap.value = tex;
       this.cloudMesh.visible = this.showClouds && this.edition !== 'political';
     });
   }
@@ -324,20 +335,23 @@ export class EarthModel {
    */
   setEdition(edition) {
     this.edition = edition || 'splendid';
+
     if (this.edition === 'physical') {
       this.targetPhysicalMix = 1.0;
       this.targetPoliticalMix = 0.0;
+      this.surfaceUniforms.uReliefScale.value = 2.65; // 自然地理版：真实 3D 山脉突起建模
       if (this.worldBordersLine) this.worldBordersLine.visible = false;
       if (this.chinaBordersLine) this.chinaBordersLine.visible = false;
       if (this.visitedBordersLine) this.visitedBordersLine.visible = false;
       this.auroraUniforms.uIntensity.value = 0.0;
-      this.atmosUniforms.uStrength.value = 0.92;
-      this.outerAtmosUniforms.uStrength.value = 0.12;
-      this.cloudMat.opacity = 0.42;
+      this.atmosUniforms.uStrength.value = 0.68;
+      this.outerAtmosUniforms.uStrength.value = 0.08;
+      this.cloudMat.opacity = 0.36;
       if (this.cloudMesh && this.cloudMat.map) this.cloudMesh.visible = this.showClouds;
     } else if (this.edition === 'political') {
       this.targetPhysicalMix = 0.0;
       this.targetPoliticalMix = 1.0;
+      this.surfaceUniforms.uReliefScale.value = 0.0; // 行政版保持平坦利落
       if (this.worldBordersLine) {
         this.worldBordersLine.visible = true;
         this.worldBorderMat.opacity = 0.42;
@@ -351,45 +365,71 @@ export class EarthModel {
         this.visitedBordersLine.material.opacity = 1.0;
       }
       this.auroraUniforms.uIntensity.value = 0.0;
-      this.atmosUniforms.uStrength.value = 0.68;
-      this.outerAtmosUniforms.uStrength.value = 0.15;
+      this.atmosUniforms.uStrength.value = 0.52;
+      this.outerAtmosUniforms.uStrength.value = 0.1;
       if (this.cloudMesh) this.cloudMesh.visible = false;
     } else {
       // 'splendid' 华丽版
       this.targetPhysicalMix = 0.0;
       this.targetPoliticalMix = 0.0;
+      this.surfaceUniforms.uReliefScale.value = 0.55;
       if (this.worldBordersLine) {
         this.worldBordersLine.visible = true;
-        this.worldBorderMat.opacity = 0.16;
+        this.worldBorderMat.opacity = 0.10; // 降低华丽模式国境线透明度
       }
       if (this.chinaBordersLine) {
         this.chinaBordersLine.visible = true;
       }
       if (this.visitedBordersLine) {
         this.visitedBordersLine.visible = true;
-        this.visitedBordersLine.material.opacity = 0.85;
+        this.visitedBordersLine.material.opacity = 0.65;
       }
-      this.auroraUniforms.uIntensity.value = 0.68;
-      this.atmosUniforms.uStrength.value = 1.08;
-      this.outerAtmosUniforms.uStrength.value = 0.45;
-      this.cloudMat.opacity = 0.34;
+      this.auroraUniforms.uIntensity.value = 0.54; // 保留极光但避免北极过曝
+      this.atmosUniforms.uStrength.value = 0.82;
+      this.outerAtmosUniforms.uStrength.value = 0.24;
+      this.cloudMat.opacity = 0.30;
       if (this.cloudMesh && this.cloudMat.map) this.cloudMesh.visible = this.showClouds;
     }
   }
 
   setCloudsVisible(visible) {
     this.showClouds = visible;
+    this.surfaceUniforms.uCloudShadowStrength.value = visible && this.edition !== 'political' ? 1.0 : 0.0;
     if (this.cloudMesh && this.cloudMat.map) {
       this.cloudMesh.visible = visible && this.edition !== 'political';
     }
   }
 
-  setSunAngleDeg(angleDeg) {
-    const rad = THREE.MathUtils.degToRad(angleDeg);
-    this.sunDir.set(Math.cos(rad), 0.28, Math.sin(rad)).normalize();
+  setSunDirectionVector(vec) {
+    this.sunDir.copy(vec).normalize();
     this.surfaceUniforms.uSunDir.value.copy(this.sunDir);
     this.atmosUniforms.uSunDir.value.copy(this.sunDir);
     this.outerAtmosUniforms.uSunDir.value.copy(this.sunDir);
+  }
+
+  setSunAngleDeg(angleDeg) {
+    const rad = THREE.MathUtils.degToRad(angleDeg);
+    const v = new THREE.Vector3(Math.cos(rad), 0.28, Math.sin(rad)).normalize();
+    this.setSunDirectionVector(v);
+  }
+
+  setSeasonPhase(phase) {
+    this.surfaceUniforms.uSeasonPhase.value = THREE.MathUtils.clamp(phase, -1.0, 1.0);
+  }
+
+  setCityLightsOpacity(val) {
+    this.surfaceUniforms.uCityLightsOpacity.value = THREE.MathUtils.clamp(val, 0.0, 1.5);
+  }
+
+  setAuroraIntensity(val) {
+    this.auroraUniforms.uIntensity.value = THREE.MathUtils.clamp(val, 0.0, 1.2);
+  }
+
+  setPureEarthBordersHidden(hidden) {
+    const hide = Boolean(hidden) || this.edition === 'physical';
+    if (this.worldBordersLine) this.worldBordersLine.visible = !hide;
+    if (this.chinaBordersLine) this.chinaBordersLine.visible = !hide;
+    if (this.visitedBordersLine) this.visitedBordersLine.visible = !hide;
   }
 
   update(elapsed, delta, cameraDistanceToSurface, isLocalMode) {
@@ -400,11 +440,6 @@ export class EarthModel {
       (this.targetPhysicalMix - this.surfaceUniforms.uPhysicalMix.value) * Math.min(1, delta * 5.0);
     this.surfaceUniforms.uPoliticalMix.value +=
       (this.targetPoliticalMix - this.surfaceUniforms.uPoliticalMix.value) * Math.min(1, delta * 5.0);
-
-    // 镜头拉近地球表面 (< 115) 时平滑开启 0.5° 经纬细网格与高频微地形锐化
-    const targetZoomDetail = THREE.MathUtils.clamp((115 - cameraDistanceToSurface) / 75, 0, 1);
-    this.surfaceUniforms.uZoomDetail.value +=
-      (targetZoomDetail - this.surfaceUniforms.uZoomDetail.value) * Math.min(1, delta * 5.0);
 
     if (this.cloudMesh && this.cloudMesh.visible) {
       this.cloudMesh.rotation.y = elapsed * 0.0085;

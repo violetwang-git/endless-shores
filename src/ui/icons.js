@@ -5,6 +5,17 @@ const svg = (paths, size = 15) =>
   `<svg class="ui-svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 
 export const ICONS = {
+  brandLogo: (s = 24) =>
+    `<svg class="ui-svg brand-logo-svg" width="${s}" height="${s}" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="14" cy="14" r="6.5" stroke="#E8E6E1" stroke-opacity="0.88"/>
+      <path d="M8.8 11.5C11.2 9.4 16.8 9.4 19.2 11.5" stroke="#D8BD88" stroke-width="1.35"/>
+      <ellipse cx="14" cy="14" rx="12" ry="4.3" transform="rotate(-24 14 14)" stroke="#91C5DB" stroke-opacity="0.78"/>
+      <ellipse cx="14" cy="14" rx="12" ry="4.3" transform="rotate(28 14 14)" stroke="#D8BD88" stroke-opacity="0.52"/>
+    </svg>`,
+  layers: (s = 15) => svg('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/>', s),
+  pureEarth: (s = 15) => svg('<circle cx="12" cy="12" r="9"/><path d="M16.5 6.5a6.5 6.5 0 0 1-8 10"/>', s),
+  dynamics: (s = 15) => svg('<path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/>', s),
+  video: (s = 14) => svg('<polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>', s),
   eye: (s = 15) => svg('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>', s),
   eyeOff: (s = 15) => svg('<path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-6.5 0-10-7-10-7a20.6 20.6 0 0 1 5.06-5.94"/><path d="M9.9 4.24A10.9 10.9 0 0 1 12 4c6.5 0 10 7 10 7a20.7 20.7 0 0 1-2.16 3.19"/><line x1="2" y1="2" x2="22" y2="22"/>', s),
   settings: (s = 15) => svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>', s),

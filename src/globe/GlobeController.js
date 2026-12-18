@@ -18,6 +18,7 @@ import { findNearestCity } from '../data/cities.js';
 import { CosmosDecor } from './CosmosDecor.js';
 import { EarthModel } from './EarthModel.js';
 import { MarkersAndArcs } from './MarkersAndArcs.js';
+import { computeSubsolarPoint } from '../utils/astronomy.js';
 
 function easeInOutCubic(t) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -36,10 +37,20 @@ export class GlobeController {
     this.height = this.container.clientHeight || window.innerHeight;
 
     this.isLocalTripMode = false;
+    this.isPureEarthMode = false;
     this.pickingMode = false;
     this.autoRotatePref = true;
     this.userBloomStrength = 0.92;
     this.currentEdition = 'splendid';
+    this.followTargetWorldPt = null;
+
+    this.astroConfig = {
+      realtimeSun: true,
+      manualMonth: null,
+      manualUtcHours: null,
+      monthFloat: new Date().getUTCMonth() + 1.5,
+      lastSunSyncMs: 0,
+    };
 
     this.cameraTween = null;
     this.pointerDownPos = { x: 0, y: 0 };
@@ -50,14 +61,14 @@ export class GlobeController {
     this._initPostProcessing();
     this._initControls();
 
-    // 组装太空背景、地球本体与足迹轨迹系统
+    // 组装太空背景、地球本体、地理动态图层与足迹轨迹系统
     this.cosmos = new CosmosDecor(this.scene);
     this.worldGroup = new THREE.Group();
     this.scene.add(this.worldGroup);
 
     this.earthModel = new EarthModel(this.worldGroup);
     this.markersAndArcs = new MarkersAndArcs(this.earthModel.earthGroup);
-    this.cosmos.setSunDirection(this.earthModel.sunDir);
+    this.syncAstronomy(true);
 
     this._bindEvents();
     this.clock = new THREE.Clock();
@@ -68,7 +79,7 @@ export class GlobeController {
 
   _initSceneAndRenderer() {
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#020611');
+    this.scene.background = new THREE.Color('#030509');
 
     this.camera = new THREE.PerspectiveCamera(45, this.width / this.height, 0.5, 3200);
     // 默认对准东亚与欧亚视角
@@ -156,7 +167,58 @@ export class GlobeController {
     }
   }
 
+  setAutoRotateSpeed(speed) {
+    this.controls.autoRotateSpeed = Number(speed) || 0.42;
+  }
+
+  setStarsVisible(visible) {
+    if (this.cosmos.starField) this.cosmos.starField.visible = Boolean(visible);
+    if (this.cosmos.brightStars) this.cosmos.brightStars.visible = Boolean(visible);
+  }
+
+  setPureEarthMode(enabled) {
+    this.isPureEarthMode = Boolean(enabled);
+    this.markersAndArcs.setVisible(!this.isPureEarthMode);
+    this.earthModel.setPureEarthBordersHidden(this.isPureEarthMode);
+    this.cosmos.setEditionAllowsRings(!this.isPureEarthMode && this.currentEdition === 'splendid');
+    if (this.isPureEarthMode) {
+      this.controls.autoRotate = true;
+      this.controls.enableDamping = true;
+    } else {
+      this.controls.autoRotate = this.autoRotatePref && !this.isLocalTripMode && !this.pickingMode;
+    }
+  }
+
+  syncAstronomy(force = false) {
+    const now = Date.now();
+    if (!force && now - this.astroConfig.lastSunSyncMs < 10000) return null;
+    this.astroConfig.lastSunSyncMs = now;
+    const astro = computeSubsolarPoint(
+      new Date(),
+      this.astroConfig.manualMonth,
+      this.astroConfig.realtimeSun ? null : this.astroConfig.manualUtcHours
+    );
+    this.astroConfig.monthFloat = astro.monthFloat;
+    this.earthModel.setSunDirectionVector(astro.sunDir);
+    this.cosmos.setSunDirection(astro.sunDir);
+    this.dirLight.position.copy(astro.sunDir).multiplyScalar(350);
+
+    // 季节相位 (-1 = 北半球隆冬 1月, +1 = 北半球盛夏 7月)
+    const seasonPhase = Math.sin(((astro.monthFloat - 3.5) / 12) * Math.PI * 2);
+    this.earthModel.setSeasonPhase(seasonPhase);
+    return astro;
+  }
+
+  setAstronomyOverrides({ realtimeSun, manualMonth, manualUtcHours }) {
+    if (typeof realtimeSun === 'boolean') this.astroConfig.realtimeSun = realtimeSun;
+    if (manualMonth !== undefined) this.astroConfig.manualMonth = manualMonth;
+    if (manualUtcHours !== undefined) this.astroConfig.manualUtcHours = manualUtcHours;
+    return this.syncAstronomy(true);
+  }
+
   setSunAngle(deg) {
+    this.astroConfig.realtimeSun = false;
+    this.astroConfig.manualUtcHours = ((((180 - deg) / 15) % 24) + 24) % 24;
     this.earthModel.setSunAngleDeg(deg);
     this.cosmos.setSunDirection(this.earthModel.sunDir);
     this.dirLight.position.copy(this.earthModel.sunDir).multiplyScalar(350);
@@ -262,14 +324,10 @@ export class GlobeController {
   }
 
   /**
-   * 动态演播时轻柔跟随正在移动的交通工具载体（保持局部沙盘立体倾角，不晕眩）
+   * 登记需要柔和跟随的目标世界坐标（将在 controls.update() 之前统一平滑插值，避免阻尼拉扯频闪）
    */
-  followWorldPointSoftly(worldPt, delta) {
-    if (!this.isLocalTripMode || this.cameraTween || !worldPt) return;
-    const offset = this.camera.position.clone().sub(this.controls.target);
-    const surfacePt = worldPt.clone().normalize().multiplyScalar(EARTH_RADIUS);
-    this.controls.target.lerp(surfacePt, Math.min(1, delta * 2.4));
-    this.camera.position.copy(this.controls.target).add(offset);
+  followWorldPointSoftly(worldPt) {
+    this.followTargetWorldPt = worldPt ? worldPt.clone() : null;
   }
 
   /**
@@ -394,14 +452,17 @@ export class GlobeController {
       return;
     }
 
-    // 常规模式：点击棱晶地标打开对应手账；点击地球空白处触发背景回调
+    // 常规模式：点击棱晶地标打开对应手账；否则触发背景回调
     const hits = this.raycaster.intersectObjects(this.markersAndArcs.getHitMeshes(), false);
     if (hits.length > 0) {
       const fpId = hits[0].object.userData?.footprintId;
       if (fpId && this.callbacks.onMarkerClick) {
         this.callbacks.onMarkerClick(fpId);
       }
-    } else if (this.callbacks.onBackgroundClick) {
+      return;
+    }
+
+    if (this.callbacks.onBackgroundClick) {
       this.callbacks.onBackgroundClick();
     }
   }
@@ -450,8 +511,22 @@ export class GlobeController {
     const elapsed = this.clock.getElapsedTime();
 
     this._updateCameraTween(delta);
+
+    // 在 controls.update() 之前应用演播柔和跟随，彻底消除阻尼惯性回拉导致的每帧频闪
+    if (this.isLocalTripMode && !this.cameraTween && this.followTargetWorldPt) {
+      const offset = this.camera.position.clone().sub(this.controls.target);
+      const surfacePt = this.followTargetWorldPt.clone().normalize().multiplyScalar(EARTH_RADIUS);
+      this.controls.target.lerp(surfacePt, Math.min(1, delta * 1.85));
+      this.camera.position.copy(this.controls.target).add(offset);
+      this.followTargetWorldPt = null;
+    }
+
     this.controls.update();
     this._enforceSurfaceClearance();
+
+    if (this.astroConfig.realtimeSun) {
+      this.syncAstronomy(false);
+    }
 
     const distToSurface = Math.max(1, this.camera.position.length() - EARTH_RADIUS);
     this.cosmos.update(elapsed, delta);
