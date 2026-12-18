@@ -221,7 +221,8 @@ export function generateRoutePoints(
   end,
   mode = 'flight',
   waypoints = [],
-  radius = EARTH_RADIUS
+  radius = EARTH_RADIUS,
+  flatRoutes = false
 ) {
   const cfg = TRANSPORT_MODES[mode] || TRANSPORT_MODES.flight;
   const distKm = haversineDistanceKm(start.lat, start.lng, end.lat, end.lng);
@@ -230,9 +231,9 @@ export function generateRoutePoints(
     const u0 = latLngToVector3(start.lat, start.lng, 1).normalize();
     const u1 = latLngToVector3(end.lat, end.lng, 1).normalize();
     const steps = Math.max(56, Math.min(140, Math.round(distKm / 45) + 56));
-    // 短途航班也有优美起降弧度，洲际航线最高抬升至 ~32% 半径
-    const maxArcAlt = Math.max(1.8, Math.min(32, Math.pow(distKm, 0.62) * 0.145));
-    const baseOffset = cfg.surfaceOffset;
+    // 扁平制图模式(自然/行政版)取消高空抛物抬升，紧贴球面大圆弧线；华丽版保留高空弧度
+    const maxArcAlt = flatRoutes ? 0 : Math.max(1.8, Math.min(32, Math.pow(distKm, 0.62) * 0.145));
+    const baseOffset = flatRoutes ? 0.24 : cfg.surfaceOffset;
     const pts = [];
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
@@ -410,6 +411,28 @@ export function resolveCountryInfo(feature) {
     COUNTRY_ZH_MAP[code] ||
     nameEn;
   return { code: String(code), nameEn: String(nameEn), nameZh: String(nameZh) };
+}
+
+/**
+ * 标准化城市名称：合并「成都 / 成都市」「北京 / 北京市」「香港特别行政区 / 香港」等重名后缀
+ */
+export function normalizeCityName(name) {
+  const s = String(name || '').trim();
+  if (!s) return '';
+  if (s.includes('/')) {
+    return normalizeCityName(s.split('/')[0]);
+  }
+  // 英文地名转小写去空格
+  if (/^[a-zA-Z0-9\s\-.,']+$/.test(s)) {
+    return s.toLowerCase().replace(/\s+/g, ' ').trim();
+  }
+  // 中文地名长度>=3时去掉常见行政区划后缀（保留如「沙市」「津市」等固有双字名）
+  if (s.length >= 3) {
+    return s
+      .replace(/(特别行政区|自治州|地区|市|区|县|盟)$/u, '')
+      .trim();
+  }
+  return s;
 }
 
 /**

@@ -1,11 +1,11 @@
-import { haversineDistanceKm, EARTH_CIRCUMFERENCE_KM, TRANSPORT_MODES } from '../utils/geo.js';
+import { haversineDistanceKm, EARTH_CIRCUMFERENCE_KM, TRANSPORT_MODES, normalizeCityName } from '../utils/geo.js';
 import { getDemoDataset } from '../data/cities.js';
 
 const DB_NAME = 'TerraTraceDB';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 /**
- * 打开或升级原生 IndexedDB
+ * 打开或升级原生 IndexedDB (v2: 地图数据、media 独立原图库、snapshots 自动快照库)
  */
 function openDatabase() {
   return new Promise((resolve, reject) => {
@@ -20,6 +20,12 @@ function openDatabase() {
       }
       if (!db.objectStoreNames.contains('meta')) {
         db.createObjectStore('meta', { keyPath: 'key' });
+      }
+      if (!db.objectStoreNames.contains('media')) {
+        db.createObjectStore('media', { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains('snapshots')) {
+        db.createObjectStore('snapshots', { keyPath: 'id' });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -68,33 +74,122 @@ async function clearStore(storeName) {
 }
 
 /**
- * 读取完整数据集（首次启动若未初始化则写入精选多交通演示数据）
+ * 规范化历史数据字段（确保五态、造访次数、票根、音乐与照片引用向后兼容）
+ */
+function normalizeFootprint(fp, mediaMap) {
+  const status = fp.status || (fp.shoreType === 'beyond' ? 'beyond' : 'arrived');
+  const shoreType = status === 'beyond' || status === 'upcoming' ? 'beyond' : 'this';
+
+  // 将分离存储的 media 还原或兼容内嵌 photos
+  let photos = Array.isArray(fp.photos) ? fp.photos : [];
+  if (Array.isArray(fp.photoIds) && fp.photoIds.length > 0 && mediaMap) {
+    const hydrated = fp.photoIds
+      .map((pid) => mediaMap.get(pid))
+      .filter(Boolean);
+    if (hydrated.length > 0) {
+      photos = hydrated;
+    }
+  }
+
+  return {
+    ...fp,
+    status,
+    shoreType,
+    visitCount: Math.max(1, Number(fp.visitCount) || 1),
+    wishCreatedAt: fp.wishCreatedAt || fp.date || new Date().toISOString().slice(0, 10),
+    wishNote: fp.wishNote || (shoreType === 'beyond' ? fp.notes || '' : ''),
+    song: fp.song || '',
+    ambientSound: fp.ambientSound || '',
+    ticket: fp.ticket || null,
+    photos,
+  };
+}
+
+/**
+ * 将足迹中的照片分离写入独立的 media ObjectStore，返回轻量索引记录
+ */
+async function persistFootprintWithMediaSplit(fp) {
+  const photos = Array.isArray(fp.photos) ? fp.photos : [];
+  const photoIds = [];
+  for (const p of photos) {
+    const pid = p.id || `img-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    photoIds.push(pid);
+    await putToStore('media', {
+      id: pid,
+      name: p.name || 'photo.webp',
+      dataUrl: p.dataUrl,
+      width: p.width || 0,
+      height: p.height || 0,
+      updatedAt: Date.now(),
+    });
+  }
+
+  const lightweightRecord = {
+    ...fp,
+    id: fp.id || `fp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    status: fp.status || (fp.shoreType === 'beyond' ? 'beyond' : 'arrived'),
+    shoreType:
+      fp.status === 'beyond' || fp.status === 'upcoming'
+        ? 'beyond'
+        : fp.shoreType === 'beyond'
+          ? 'beyond'
+          : 'this',
+    photoIds,
+    // 在 IndexedDB 主记录中不重复冗余存储大图 DataURL，真正实现图数分离
+    photos: [],
+    updatedAt: Date.now(),
+  };
+
+  await putToStore('footprints', lightweightRecord);
+  return { ...lightweightRecord, photos };
+}
+
+/**
+ * 读取完整数据集（自动合并 media 原图库 + 历史快照列表）
  */
 export async function loadAllData() {
   const metas = await getAllFromStore('meta');
   const initMeta = metas.find((m) => m.key === 'initialized');
   let trips = await getAllFromStore('trips');
-  let footprints = await getAllFromStore('footprints');
+  let rawFootprints = await getAllFromStore('footprints');
 
-  if (!initMeta && footprints.length === 0) {
+  if (!initMeta && rawFootprints.length === 0) {
     const demo = getDemoDataset();
     for (const t of demo.trips) await putToStore('trips', t);
-    for (const f of demo.footprints) await putToStore('footprints', f);
+    for (const f of demo.footprints) {
+      await persistFootprintWithMediaSplit(f);
+    }
     await putToStore('meta', { key: 'initialized', value: true, updatedAt: Date.now() });
     trips = demo.trips;
-    footprints = demo.footprints;
+    rawFootprints = await getAllFromStore('footprints');
+  }
+
+  const mediaItems = await getAllFromStore('media');
+  const mediaMap = new Map(mediaItems.map((m) => [m.id, m]));
+
+  // 自动迁移老版本内嵌照片到独立 media store
+  const footprints = [];
+  for (const raw of rawFootprints) {
+    if (Array.isArray(raw.photos) && raw.photos.length > 0 && (!raw.photoIds || raw.photoIds.length === 0)) {
+      const migrated = await persistFootprintWithMediaSplit(raw);
+      footprints.push(normalizeFootprint(migrated, mediaMap));
+    } else {
+      footprints.push(normalizeFootprint(raw, mediaMap));
+    }
   }
 
   const settingsMeta = metas.find((m) => m.key === 'settings');
-  const settings = settingsMeta?.value || {
-    visualMode: 'fusion', // 'fusion' | 'realistic' | 'holo'
+  const settings = {
+    edition: 'splendid', // 'splendid' | 'physical' | 'political'
     bloomStrength: 0.92,
     autoRotate: true,
     showClouds: true,
     sunAngle: 35,
+    gistToken: '',
+    gistId: '',
+    ...(settingsMeta?.value || {}),
   };
 
-  // 按日期与行程内序号稳定排序
   footprints.sort((a, b) => {
     const da = a.date || '0000-00-00';
     const db = b.date || '0000-00-00';
@@ -103,7 +198,11 @@ export async function loadAllData() {
   });
 
   trips.sort((a, b) => (a.startDate || '').localeCompare(b.startDate || ''));
-  return { trips, footprints, settings };
+
+  const snapshots = await getAllFromStore('snapshots');
+  snapshots.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+  return { trips, footprints, settings, snapshots };
 }
 
 export async function saveSettings(settings) {
@@ -111,16 +210,14 @@ export async function saveSettings(settings) {
 }
 
 export async function saveFootprint(fp) {
-  const record = {
-    ...fp,
-    id: fp.id || `fp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    updatedAt: Date.now(),
-  };
-  return putToStore('footprints', record);
+  const saved = await persistFootprintWithMediaSplit(fp);
+  await scheduleAutoSnapshot('更新足迹');
+  return saved;
 }
 
 export async function removeFootprint(id) {
-  return deleteFromStore('footprints', id);
+  await deleteFromStore('footprints', id);
+  await scheduleAutoSnapshot('移除足迹');
 }
 
 export async function saveTrip(trip) {
@@ -129,7 +226,9 @@ export async function saveTrip(trip) {
     id: trip.id || `trip-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     updatedAt: Date.now(),
   };
-  return putToStore('trips', record);
+  await putToStore('trips', record);
+  await scheduleAutoSnapshot('更新行程');
+  return record;
 }
 
 export async function removeTrip(tripId, deleteStops = false) {
@@ -144,6 +243,54 @@ export async function removeTrip(tripId, deleteStops = false) {
       }
     }
   }
+  await scheduleAutoSnapshot('移除行程');
+}
+
+let snapshotTimer = null;
+async function scheduleAutoSnapshot(reason = '自动备份') {
+  clearTimeout(snapshotTimer);
+  snapshotTimer = setTimeout(async () => {
+    try {
+      await createSnapshotNow(reason);
+    } catch (e) {
+      console.warn('[Snapshot] 自动快照提示:', e);
+    }
+  }, 1200);
+}
+
+/**
+ * 创建轻量级地理数据自动快照（保留最近 10 份历史版本，秒级恢复）
+ */
+export async function createSnapshotNow(reason = '手动快照') {
+  const trips = await getAllFromStore('trips');
+  const footprints = await getAllFromStore('footprints');
+  const snap = {
+    id: `snap-${Date.now()}`,
+    createdAt: Date.now(),
+    reason,
+    tripsCount: trips.length,
+    footprintsCount: footprints.length,
+    trips,
+    footprints,
+  };
+  await putToStore('snapshots', snap);
+
+  const all = await getAllFromStore('snapshots');
+  all.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  for (let i = 10; i < all.length; i++) {
+    await deleteFromStore('snapshots', all[i].id);
+  }
+  return snap;
+}
+
+export async function restoreSnapshotById(snapId) {
+  const all = await getAllFromStore('snapshots');
+  const target = all.find((s) => s.id === snapId);
+  if (!target) throw new Error('未找到指定的历史快照');
+  await clearStore('trips');
+  await clearStore('footprints');
+  for (const t of target.trips || []) await putToStore('trips', t);
+  for (const f of target.footprints || []) await putToStore('footprints', f);
 }
 
 export async function resetWithDemoData() {
@@ -151,20 +298,23 @@ export async function resetWithDemoData() {
   await clearStore('footprints');
   const demo = getDemoDataset();
   for (const t of demo.trips) await putToStore('trips', t);
-  for (const f of demo.footprints) await putToStore('footprints', f);
+  for (const f of demo.footprints) {
+    await persistFootprintWithMediaSplit(f);
+  }
   await putToStore('meta', { key: 'initialized', value: true, updatedAt: Date.now() });
 }
 
 export async function clearAllUserData() {
   await clearStore('trips');
   await clearStore('footprints');
+  await clearStore('media');
   await putToStore('meta', { key: 'initialized', value: true, updatedAt: Date.now() });
 }
 
 /**
- * 客户端智能压缩上传图片（最长边 1500px，WebP/JPEG 质量 0.82），确保存入数百张照片依然极速流畅
+ * 客户端智能压缩上传图片
  */
-export function compressImageFile(file, maxDim = 1500, quality = 0.82) {
+export function compressImageFile(file, maxDim = 1600, quality = 0.84) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('读取图片失败'));
@@ -206,24 +356,45 @@ export function compressImageFile(file, maxDim = 1500, quality = 0.82) {
 }
 
 /**
- * 一键导出完整 JSON 备份包
+ * 导出完整私人档案或公开脱敏分享包
+ * @param {boolean} publicMode 为 true 时隐藏精确坐标小数位、隐藏未来彼岸计划与私人随笔
  */
-export async function exportBackupJson() {
+export async function exportBackupJson(publicMode = false) {
   const { trips, footprints, settings } = await loadAllData();
+
+  let exportedFootprints = footprints;
+  if (publicMode) {
+    exportedFootprints = footprints
+      .filter((fp) => fp.shoreType !== 'beyond')
+      .map((fp) => ({
+        ...fp,
+        lat: Number(fp.lat.toFixed(1)), // 模糊至城市级，隐藏精确地址坐标
+        lng: Number(fp.lng.toFixed(1)),
+        notes: '',
+        wishNote: '',
+        ticket: null,
+        photos: [],
+        photoIds: [],
+      }));
+  }
+
   const payload = {
-    app: 'EndlessShores-3D-Earth',
-    version: '2.0.0',
+    app: 'EndlessShores-DigitalMuseum',
+    version: '3.0.0',
+    publicShare: publicMode,
     exportedAt: new Date().toISOString(),
     settings,
     trips,
-    footprints,
+    footprints: exportedFootprints,
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   const stamp = new Date().toISOString().slice(0, 10);
   a.href = url;
-  a.download = `无尽的彼岸-足迹分享包-${stamp}.json`;
+  a.download = publicMode
+    ? `无尽的彼岸-公开分享版-${stamp}.json`
+    : `无尽的彼岸-完整私人档案-${stamp}.json`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -231,13 +402,13 @@ export async function exportBackupJson() {
 }
 
 /**
- * 从备份 JSON 文件恢复数据
+ * 从 JSON 备份文件导入恢复（兼容 v1/v2/v3 所有历史格式）
  */
 export async function importBackupJson(file) {
   const text = await file.text();
   const parsed = JSON.parse(text);
   if (!parsed || !Array.isArray(parsed.footprints)) {
-    throw new Error('无效的备份文件格式：缺少 footprints 数组');
+    throw new Error('无效的档案文件格式：缺少 footprints 数据');
   }
   await clearStore('trips');
   await clearStore('footprints');
@@ -245,16 +416,91 @@ export async function importBackupJson(file) {
     await putToStore('trips', t);
   }
   for (const fp of parsed.footprints) {
-    await putToStore('footprints', fp);
+    await persistFootprintWithMediaSplit(fp);
   }
   if (parsed.settings) {
     await saveSettings(parsed.settings);
   }
   await putToStore('meta', { key: 'initialized', value: true, updatedAt: Date.now() });
+  await createSnapshotNow('导入档案前/后存档');
 }
 
 /**
- * 计算所有有效路段、分类交通方式里程、总体统计与「旅行护照成就勋章」
+ * 可选：直连用户私有 GitHub Gist 进行跨设备云同步（零第三方服务器）
+ */
+export async function syncToGitHubGist(token, existingGistId = '') {
+  if (!token) throw new Error('请先填写 GitHub Personal Access Token (需 gist 权限)');
+  const { trips, footprints, settings } = await loadAllData();
+  // 轻量云同步默认同步地理索引与故事文字（避免超出 Gist 单文件大小限制）
+  const lightFootprints = footprints.map((fp) => ({ ...fp, photos: [] }));
+  const content = JSON.stringify(
+    {
+      app: 'EndlessShores-DigitalMuseum',
+      version: '3.0.0',
+      syncedAt: new Date().toISOString(),
+      trips,
+      footprints: lightFootprints,
+      settings: { ...settings, gistToken: '' },
+    },
+    null,
+    2
+  );
+
+  const method = existingGistId ? 'PATCH' : 'POST';
+  const endpoint = existingGistId
+    ? `https://api.github.com/gists/${existingGistId}`
+    : 'https://api.github.com/gists';
+
+  const resp = await fetch(endpoint, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      description: 'Endless Shores · 无尽的彼岸 旅行数字博物馆云端存档',
+      public: false,
+      files: {
+        'endless-shores-archive.json': { content },
+      },
+    }),
+  });
+  if (!resp.ok) {
+    throw new Error(`GitHub Gist 同步失败 (${resp.status})`);
+  }
+  const data = await resp.json();
+  return data.id;
+}
+
+export async function pullFromGitHubGist(token, gistId) {
+  if (!gistId) throw new Error('请填写要拉取的 Gist ID');
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+  const resp = await fetch(`https://api.github.com/gists/${gistId}`, { headers });
+  if (!resp.ok) throw new Error(`拉取 Gist 失败 (${resp.status})`);
+  const data = await resp.json();
+  const fileObj = data.files?.['endless-shores-archive.json'] || Object.values(data.files || {})[0];
+  if (!fileObj?.content) throw new Error('Gist 中未找到有效存档文件');
+  const parsed = JSON.parse(fileObj.content);
+  if (!Array.isArray(parsed.footprints)) throw new Error('存档格式无效');
+
+  await clearStore('trips');
+  await clearStore('footprints');
+  for (const t of parsed.trips || []) await putToStore('trips', t);
+  for (const fp of parsed.footprints) await persistFootprintWithMediaSplit(fp);
+}
+
+/**
+ * 计算两日期之间相差天数（用于「你用了 N 天，抵达了曾经向往的地方」）
+ */
+export function daysBetweenDates(startDateStr, endDateStr) {
+  const t1 = Date.parse(startDateStr || '');
+  const t2 = Date.parse(endDateStr || '');
+  if (Number.isNaN(t1) || Number.isNaN(t2)) return 1;
+  return Math.max(1, Math.round(Math.abs(t2 - t1) / (1000 * 60 * 60 * 24)));
+}
+
+/**
+ * 计算所有有效路段、分类交通方式里程、总体统计与成就
  */
 export function computeAnalytics(footprints, trips = []) {
   const countriesSet = new Set();
@@ -272,12 +518,11 @@ export function computeAnalytics(footprints, trips = []) {
     byModeCount[k] = 0;
   });
 
-  // 解析所有轨迹路段（此岸与彼岸分别标记，仅将此岸实际里程计入总里程）
   const legs = [];
   const tripPrevMap = new Map();
 
   for (const fp of footprints) {
-    const isBeyond = fp.shoreType === 'beyond';
+    const isBeyond = fp.status === 'beyond' || fp.status === 'upcoming' || fp.shoreType === 'beyond';
     if (isBeyond) {
       beyondShoreCount++;
     } else {
@@ -319,6 +564,7 @@ export function computeAnalytics(footprints, trips = []) {
           footprintId: fp.id,
           tripId: fp.tripId || '',
           isBeyond,
+          status: fp.status || (isBeyond ? 'beyond' : 'arrived'),
           mode,
           transportNote: fp.transportNote || '',
           fromCity: fromCity || '出发地',
@@ -339,19 +585,18 @@ export function computeAnalytics(footprints, trips = []) {
     (byModeKm.train || 0) + (byModeKm.car || 0) + (byModeKm.bike || 0) + (byModeKm.walk || 0)
   );
 
-  // 自动判定 8 枚炫酷旅行护照成就勋章
   const achievements = [
     {
       id: 'ach-first-step',
-      icon: '🌍',
+      icon: '◈',
       title: '初探星球',
-      desc: '在 3D 地球上点亮你的第一处人生足迹',
-      unlocked: footprints.length >= 1,
-      progress: `${Math.min(1, footprints.length)} / 1 处足迹`,
+      desc: '点亮你的第一处此岸记忆',
+      unlocked: thisShoreCount >= 1,
+      progress: `${Math.min(1, thisShoreCount)} / 1 处`,
     },
     {
       id: 'ach-sky-voyager',
-      icon: '✈️',
+      icon: '✈',
       title: '云端巡航者',
       desc: '累计航空飞行轨迹突破 8,000 公里',
       unlocked: (byModeKm.flight || 0) >= 8000,
@@ -359,53 +604,60 @@ export function computeAnalytics(footprints, trips = []) {
     },
     {
       id: 'ach-land-cruiser',
-      icon: '🚄',
+      icon: '〰',
       title: '陆地巡洋舰',
-      desc: '体验高铁、自驾或骑行贴地探索超过 1,000 公里',
+      desc: '高铁、自驾或骑行贴地探索超过 1,000 公里',
       unlocked: groundKm >= 1000,
       progress: `${groundKm.toLocaleString()} / 1,000 km`,
     },
     {
       id: 'ach-multi-modal',
-      icon: '🧭',
+      icon: '◎',
       title: '全地形旅人',
-      desc: '解锁至少 3 种不同的交通出行方式',
+      desc: '体验至少 3 种不同的交通出行方式',
       unlocked: Object.values(byModeCount).filter((c) => c > 0).length >= 3,
-      progress: `${Object.values(byModeCount).filter((c) => c > 0).length} / 3 种交通`,
+      progress: `${Object.values(byModeCount).filter((c) => c > 0).length} / 3 种`,
     },
     {
       id: 'ach-globetrotter',
-      icon: '🛂',
+      icon: '✧',
       title: '无界环球家',
       desc: '点亮 4 个及以上不同国家或地区版图',
       unlocked: countriesSet.size >= 4,
-      progress: `${countriesSet.size} / 4 个国家地区`,
+      progress: `${countriesSet.size} / 4 国`,
     },
     {
       id: 'ach-polar-aurora',
-      icon: '🌌',
+      icon: '✦',
       title: '极境追光者',
-      desc: '足迹抵达北纬 60° 或南纬 50° 以上的高纬极境',
-      unlocked: footprints.length > 0 && (maxLat >= 60 || minLat <= -50),
-      progress: footprints.length > 0 ? `最高纬度 ${maxLat.toFixed(1)}°` : '尚未出发',
-    },
-    {
-      id: 'ach-earth-orbit',
-      icon: '🪐',
-      title: '行星环游记',
-      desc: '累计旅行里程突破 20,000 公里（半圈地球赤道）',
-      unlocked: totalKm >= 20000,
-      progress: `${totalKm.toLocaleString()} / 20,000 km`,
-    },
-    {
-      id: 'ach-memory-keeper',
-      icon: '📸',
-      title: '光影手账师',
-      desc: '创建至少 2 个专题行程专辑或上传珍藏旅行照片',
-      unlocked: trips.length >= 2 || photoCount >= 1,
-      progress: `${trips.length} 个行程 · ${photoCount} 张照片`,
+      desc: '足迹抵达北纬 60° 或南纬 50° 极境',
+      unlocked: thisShoreCount > 0 && (maxLat >= 60 || minLat <= -50),
+      progress: thisShoreCount > 0 ? `极纬 ${maxLat.toFixed(1)}°` : '尚未出发',
     },
   ];
+
+  // 按标准化地名聚合「此岸」城市（合并重复地名如 成都 / 成都市，累计总造访次数）
+  const cityAggMap = new Map();
+  for (const fp of footprints) {
+    if (fp.status === 'beyond' || fp.status === 'upcoming' || fp.shoreType === 'beyond') continue;
+    const norm = normalizeCityName(fp.city) || fp.city;
+    if (!cityAggMap.has(norm)) {
+      cityAggMap.set(norm, {
+        normCity: norm,
+        displayCity: norm,
+        country: fp.country,
+        latest: fp,
+        visits: [],
+        totalVisits: 0,
+      });
+    }
+    const entry = cityAggMap.get(norm);
+    entry.visits.push(fp);
+    entry.totalVisits += Math.max(1, Number(fp.visitCount) || 1);
+    entry.latest = fp; // footprints 已按时间升序排列，最后一个即最近一次
+    if (!entry.country && fp.country) entry.country = fp.country;
+  }
+  const aggregatedThisShores = Array.from(cityAggMap.values());
 
   return {
     countriesCount: countriesSet.size,
@@ -414,6 +666,7 @@ export function computeAnalytics(footprints, trips = []) {
     footprintsCount: footprints.length,
     thisShoreCount,
     beyondShoreCount,
+    aggregatedThisShores,
     tripsCount: trips.length,
     photoCount,
     totalKm,

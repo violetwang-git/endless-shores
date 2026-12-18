@@ -16,8 +16,13 @@ export class CosmosDecor {
     this.ringMaterials = [];
     this.targetRingOpacity = 1.0;
     this.currentRingOpacity = 1.0;
+    this.isLocalMode = false;
+    this.editionAllowsRings = true;
+    this.shootingStars = [];
+    this.nextMeteorTimer = 2.0;
 
     this._buildStarfield();
+    this._buildMilkyWayDust();
     this._buildSunCorona();
     this._buildOrbitalRings();
 
@@ -93,6 +98,73 @@ export class CosmosDecor {
     this.innerStars = createLayer(2400, 520, 950, 1.8);
     this.outerStars = createLayer(1500, 950, 1650, 3.1);
     this.starsGroup.add(this.innerStars, this.outerStars);
+  }
+
+  _buildMilkyWayDust() {
+    // 倾斜 34° 的深空银河微尘带，营造宇宙纪录片纵深感
+    const count = 1800;
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const c1 = new THREE.Color('#38bdf8');
+    const c2 = new THREE.Color('#a78bfa');
+    const c3 = new THREE.Color('#fef3c7');
+
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const r = 780 + Math.random() * 580;
+      const spreadY = (Math.random() - 0.5) * 140 * (0.4 + Math.random());
+      positions[i * 3] = Math.cos(angle) * r;
+      positions[i * 3 + 1] = spreadY;
+      positions[i * 3 + 2] = Math.sin(angle) * r;
+
+      const mixCol = i % 3 === 0 ? c1 : i % 3 === 1 ? c2 : c3;
+      const b = 0.25 + Math.random() * 0.45;
+      colors[i * 3] = mixCol.r * b;
+      colors[i * 3 + 1] = mixCol.g * b;
+      colors[i * 3 + 2] = mixCol.b * b;
+    }
+
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const mat = new THREE.PointsMaterial({
+      size: 2.6,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.48,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.milkyWay = new THREE.Points(geom, mat);
+    this.milkyWay.rotation.z = THREE.MathUtils.degToRad(34);
+    this.milkyWay.rotation.x = THREE.MathUtils.degToRad(18);
+    this.starsGroup.add(this.milkyWay);
+  }
+
+  _spawnShootingStar() {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = 0.35 + Math.random() * 2.2;
+    const r = 460 + Math.random() * 140;
+    const start = new THREE.Vector3(
+      r * Math.sin(phi) * Math.cos(theta),
+      r * Math.cos(phi),
+      r * Math.sin(phi) * Math.sin(theta)
+    );
+    const tangent = new THREE.Vector3(Math.random() - 0.5, -0.35 - Math.random() * 0.4, Math.random() - 0.5).normalize();
+    const len = 45 + Math.random() * 35;
+    const end = start.clone().addScaledVector(tangent, len);
+
+    const geom = new THREE.BufferGeometry().setFromPoints([start, end]);
+    const mat = new THREE.LineBasicMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const line = new THREE.Line(geom, mat);
+    this.starsGroup.add(line);
+    this.shootingStars.push({ line, mat, tangent, age: 0, maxAge: 1.1 });
   }
 
   _buildSunCorona() {
@@ -197,11 +269,42 @@ export class CosmosDecor {
   }
 
   setLocalFocusMode(isLocal) {
-    this.targetRingOpacity = isLocal ? 0.0 : 1.0;
+    this.isLocalMode = Boolean(isLocal);
+    this._syncRingTarget();
+  }
+
+  setEditionAllowsRings(allows) {
+    this.editionAllowsRings = Boolean(allows);
+    this._syncRingTarget();
+  }
+
+  _syncRingTarget() {
+    this.targetRingOpacity = !this.isLocalMode && this.editionAllowsRings ? 1.0 : 0.0;
   }
 
   update(elapsed, delta) {
     this.starsGroup.rotation.y = elapsed * 0.006;
+
+    // 静谧流星偶现
+    this.nextMeteorTimer -= delta;
+    if (this.nextMeteorTimer <= 0) {
+      this._spawnShootingStar();
+      this.nextMeteorTimer = 4.5 + Math.random() * 6.5;
+    }
+    for (let i = this.shootingStars.length - 1; i >= 0; i--) {
+      const m = this.shootingStars[i];
+      m.age += delta;
+      if (m.age >= m.maxAge) {
+        this.starsGroup.remove(m.line);
+        m.line.geometry.dispose();
+        m.mat.dispose();
+        this.shootingStars.splice(i, 1);
+        continue;
+      }
+      const p = m.age / m.maxAge;
+      m.mat.opacity = Math.sin(Math.PI * p) * 0.72;
+      m.line.position.addScaledVector(m.tangent, delta * 120);
+    }
     this.equatorRing.rotation.y = elapsed * 0.035;
     this.tickRing.rotation.y = -elapsed * 0.022;
     this.tiltedRing.rotation.y = elapsed * 0.048;

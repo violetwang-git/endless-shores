@@ -34,6 +34,10 @@ export class MarkersAndArcs {
     this.focusedTripId = null;
     this.selectedFootprintId = null;
     this.hoveredFootprintId = null;
+    this.timelineYear = null; // Time Machine 选中年份（仅高亮当年，其余降低透明度）
+    this.isPlainMode = false; // 自然/行政版扁平朴素制图模式
+    this.lastFootprints = [];
+    this.lastLegs = [];
     this.activeCarrierState = null; // 当前正在演播的路段 { legId, progress }
 
     // 选点模式下的动态雷达预览准星环
@@ -74,10 +78,19 @@ export class MarkersAndArcs {
     this.previewCrosshair.visible = true;
   }
 
+  setPlainMode(isPlain) {
+    const next = Boolean(isPlain);
+    if (this.isPlainMode === next) return;
+    this.isPlainMode = next;
+    this.rebuild(this.lastFootprints, this.lastLegs);
+  }
+
   /**
    * 重建所有足迹地标与多交通轨迹
    */
   rebuild(footprints = [], legs = []) {
+    this.lastFootprints = footprints;
+    this.lastLegs = legs;
     this._clearMarkers();
     this._clearRoutes();
 
@@ -123,7 +136,12 @@ export class MarkersAndArcs {
   }
 
   _createBeaconMarker(fp, index) {
-    const isBeyond = fp.shoreType === 'beyond';
+    const status = fp.status || (fp.shoreType === 'beyond' ? 'beyond' : 'arrived');
+    const isBeyond = status === 'beyond' || status === 'upcoming' || fp.shoreType === 'beyond';
+    const isUpcoming = status === 'upcoming';
+    const isTraveling = status === 'traveling';
+    const visitCount = Math.max(1, Number(fp.visitCount) || 1);
+
     const surfacePos = latLngToVector3(fp.lat, fp.lng, EARTH_RADIUS + 0.14);
     const normal = surfacePos.clone().normalize();
 
@@ -131,8 +149,13 @@ export class MarkersAndArcs {
     root.position.copy(surfacePos);
     root.quaternion.setFromUnitVectors(UP_AXIS, normal);
 
-    // 1. 底部双环声呐波纹（此岸冰青，彼岸琥珀金）
-    const rippleGeom = new THREE.PlaneGeometry(4.6, 4.6);
+    // 色彩哲学：此岸 = 温暖金白色微光；彼岸 = 冰蓝色呼吸光点；重复造访 = 同心圆
+    const primaryHex = isBeyond ? '#7dd3fc' : '#fef3c7';
+    const accentHex = isBeyond ? '#38bdf8' : isTraveling ? '#ffffff' : '#fbbf24';
+
+    // 1. 底部声呐/扩散波纹 & 重复造访同心圆
+    const rippleSize = visitCount > 1 ? 5.6 : 4.6;
+    const rippleGeom = new THREE.PlaneGeometry(rippleSize, rippleSize);
     rippleGeom.rotateX(-Math.PI / 2);
     const rippleMat = new THREE.ShaderMaterial({
       vertexShader: SONAR_RIPPLE_VERTEX,
@@ -140,22 +163,26 @@ export class MarkersAndArcs {
       uniforms: {
         uTime: { value: 0 },
         uPhase: { value: (index * 0.23) % 1.0 },
-        uOpacity: { value: isBeyond ? 0.78 : 0.92 },
-        uColor: { value: new THREE.Color(isBeyond ? '#fbbf24' : '#7dd3fc') },
+        uOpacity: { value: isBeyond ? 0.85 : 0.94 },
+        uColor: { value: new THREE.Color(accentHex) },
+        uRingCount: { value: isBeyond ? 1.0 : Math.min(5, visitCount) },
+        uSlowExpand: { value: isUpcoming ? 1.0 : 0.0 },
+        uPlainMode: { value: this.isPlainMode ? 1.0 : 0.0 },
+        uYearFade: { value: 1.0 },
       },
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
+      blending: this.isPlainMode ? THREE.NormalBlending : THREE.AdditiveBlending,
     });
     const rippleMesh = new THREE.Mesh(rippleGeom, rippleMat);
     rippleMesh.position.y = 0.05;
 
-    // 2. 垂直能量渐变光柱（彼岸更纤细柔和）
-    const beamHeight = isBeyond ? 4.3 : 3.8;
+    // 2. 垂直能量渐变光柱（朴素模式隐藏）
+    const beamHeight = isBeyond ? 4.2 : 3.8;
     const beamGeom = new THREE.CylinderGeometry(
       isBeyond ? 0.04 : 0.08,
-      isBeyond ? 0.18 : 0.28,
+      isBeyond ? 0.16 : 0.26,
       beamHeight,
       10,
       1,
@@ -163,37 +190,42 @@ export class MarkersAndArcs {
     );
     beamGeom.translate(0, beamHeight / 2, 0);
     const beamMat = new THREE.MeshBasicMaterial({
-      color: isBeyond ? 0xf59e0b : 0x38bdf8,
+      color: new THREE.Color(accentHex),
       transparent: true,
-      opacity: isBeyond ? 0.42 : 0.55,
+      opacity: isBeyond ? 0.42 : 0.56,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
     const beamMesh = new THREE.Mesh(beamGeom, beamMat);
+    beamMesh.visible = !this.isPlainMode;
 
-    // 3. 顶部悬浮自转全息棱晶：此岸为实心冰青白棱晶，彼岸为空心星芒双层琥珀金灯塔
-    const crystalGeom = new THREE.OctahedronGeometry(isBeyond ? 0.56 : 0.62, 0);
+    // 3. 顶部悬浮棱晶 / 朴素模式压低为贴地制图圆点
+    const crystalGeom = this.isPlainMode
+      ? new THREE.SphereGeometry(0.42, 12, 12)
+      : new THREE.OctahedronGeometry(isBeyond ? 0.54 : 0.62, 0);
     const crystalMat = new THREE.MeshBasicMaterial({
-      color: isBeyond ? 0xfef3c7 : 0xe0f2fe,
-      wireframe: isBeyond,
+      color: new THREE.Color(primaryHex),
+      wireframe: !this.isPlainMode && isBeyond,
       transparent: true,
-      opacity: isBeyond ? 0.95 : 0.96,
+      opacity: this.isPlainMode ? 0.9 : isBeyond ? 0.92 : 0.98,
     });
     const crystal = new THREE.Mesh(crystalGeom, crystalMat);
-    crystal.position.y = beamHeight + 0.55;
+    crystal.position.y = this.isPlainMode ? 0.35 : beamHeight + 0.55;
+    if (this.isPlainMode) crystal.scale.y = 0.42;
 
-    const cageGeom = new THREE.OctahedronGeometry(isBeyond ? 1.02 : 0.95, 0);
+    const cageGeom = new THREE.OctahedronGeometry(isBeyond ? 0.98 : 0.94, 0);
     const cageMat = new THREE.MeshBasicMaterial({
-      color: isBeyond ? 0xfbbf24 : 0x38bdf8,
+      color: new THREE.Color(accentHex),
       wireframe: true,
       transparent: true,
-      opacity: isBeyond ? 0.68 : 0.55,
+      opacity: isBeyond ? 0.62 : 0.52,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     const cage = new THREE.Mesh(cageGeom, cageMat);
     cage.position.y = beamHeight + 0.55;
+    cage.visible = !this.isPlainMode;
 
     // 4. 隐形鼠标拾取碰撞球
     const hitGeom = new THREE.SphereGeometry(2.3, 10, 10);
@@ -229,23 +261,27 @@ export class MarkersAndArcs {
       leg.to,
       leg.mode,
       leg.waypoints || [],
-      EARTH_RADIUS
+      EARTH_RADIUS,
+      this.isPlainMode
     );
     if (pts.length < 2) return;
 
     const curve = new THREE.CatmullRomCurve3(pts);
     const segs = Math.min(160, Math.max(64, pts.length));
-    const tubeR = Math.max(0.055, modeCfg.tubeRadius * radiusScale);
+    const modeWidthFactor = this.isPlainMode ? 0.44 : 1.0;
+    const tubeR = Math.max(0.04, modeCfg.tubeRadius * radiusScale * modeWidthFactor);
     const geom = new THREE.TubeGeometry(curve, segs, tubeR, 6, false);
 
     const uniforms = {
       uProgress: { value: 1.0 },
       uTime: { value: 0 },
-      uOpacity: { value: 0.92 },
+      uOpacity: { value: this.isPlainMode ? 0.85 : 0.92 },
       uPulseFreq: { value: modeCfg.pulseFreq },
       uDashRatio: { value: modeCfg.dashRatio },
       uHighlight: { value: 1.05 },
       uIsBeyond: { value: leg.isBeyond ? 1.0 : 0.0 },
+      uPlainMode: { value: this.isPlainMode ? 1.0 : 0.0 },
+      uYearFade: { value: 1.0 },
     };
 
     const mat = new THREE.ShaderMaterial({
@@ -254,7 +290,7 @@ export class MarkersAndArcs {
       uniforms,
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: this.isPlainMode ? THREE.NormalBlending : THREE.AdditiveBlending,
     });
 
     const mesh = new THREE.Mesh(geom, mat);
@@ -282,24 +318,40 @@ export class MarkersAndArcs {
     }
   }
 
+  setTimelineYear(yearNum) {
+    this.timelineYear = yearNum || null;
+    this._applyFocusVisibility();
+  }
+
   _applyFocusVisibility() {
     const hasFocus = Boolean(this.focusedTripId);
+    const targetYear = this.timelineYear;
+
     for (const m of this.markerEntries) {
+      const year = parseInt((m.footprint.date || '').slice(0, 4), 10);
+      const isTargetYear = !targetYear || year === targetYear;
       const inTrip = !hasFocus || m.footprint.tripId === this.focusedTripId;
       const isSelected = m.id === this.selectedFootprintId;
       m.root.visible = inTrip;
       if (inTrip) {
-        const isBeyond = m.footprint.shoreType === 'beyond';
-        m.crystalMat.color.set(isSelected ? '#ffffff' : isBeyond ? '#fef3c7' : '#e0f2fe');
-        m.rippleMat.uniforms.uColor.value.set(isSelected || isBeyond ? '#fbbf24' : '#7dd3fc');
-        m.beamMat.opacity = isSelected ? 0.88 : isBeyond ? 0.42 : 0.55;
+        const yearFade = isTargetYear ? 1.0 : 0.15;
+        const isBeyond = m.footprint.shoreType === 'beyond' || m.footprint.status === 'beyond' || m.footprint.status === 'upcoming';
+        m.crystalMat.color.set(isSelected ? '#ffffff' : isBeyond ? '#7dd3fc' : '#fef3c7');
+        m.crystalMat.opacity = (this.isPlainMode ? 0.9 : isBeyond ? 0.92 : 0.98) * yearFade;
+        m.rippleMat.uniforms.uColor.value.set(isSelected ? '#ffffff' : isBeyond ? '#38bdf8' : '#fbbf24');
+        m.rippleMat.uniforms.uYearFade.value = yearFade;
+        m.beamMat.opacity = (isSelected ? 0.88 : isBeyond ? 0.42 : 0.56) * yearFade;
+        m.cageMat.opacity = (isBeyond ? 0.62 : 0.52) * yearFade;
       }
     }
 
     for (const r of this.routeEntries) {
+      const year = parseInt((r.leg.date || '').slice(0, 4), 10);
+      const isTargetYear = !targetYear || year === targetYear;
       const inTrip = !hasFocus || r.leg.tripId === this.focusedTripId;
       r.mesh.visible = inTrip;
-      r.uniforms.uOpacity.value = inTrip ? 0.95 : 0.0;
+      r.uniforms.uOpacity.value = inTrip ? (this.isPlainMode ? 0.85 : 0.95) : 0.0;
+      r.uniforms.uYearFade.value = isTargetYear ? 1.0 : 0.14;
       r.uniforms.uHighlight.value = hasFocus && inTrip ? 1.25 : 1.05;
       if (!this.activeCarrierState) {
         r.uniforms.uProgress.value = 1.0;
@@ -416,6 +468,16 @@ export class MarkersAndArcs {
     });
   }
 
+  /**
+   * 「彼岸已成此岸」蓝 -> 金双色粒子蜕变爆发特效
+   */
+  triggerShoreTransformBurst(lat, lng) {
+    this.triggerArrivalBurst(lat, lng, '#7dd3fc');
+    setTimeout(() => {
+      this.triggerArrivalBurst(lat, lng, '#fde68a');
+    }, 260);
+  }
+
   getHitMeshes() {
     return this.markerEntries.filter((m) => m.root.visible).map((m) => m.hitMesh);
   }
@@ -517,8 +579,8 @@ export class MarkersAndArcs {
       m.crystal.rotation.y = elapsed * 1.8 + m.phase;
       m.cage.rotation.y = -elapsed * 1.1 + m.phase;
       m.cage.rotation.x = Math.sin(elapsed * 1.4 + m.phase) * 0.35;
-      const bob = Math.sin(elapsed * 2.4 + m.phase) * 0.22;
-      m.crystal.position.y = 4.35 + bob;
+      const bob = this.isPlainMode ? 0 : Math.sin(elapsed * 2.4 + m.phase) * 0.22;
+      m.crystal.position.y = (this.isPlainMode ? 0.35 : 4.35) + bob;
       m.cage.position.y = 4.35 + bob;
 
       // 计算相机到该地标的真实世界距离，自动微距缩放以防近距离城市地标粘连重叠

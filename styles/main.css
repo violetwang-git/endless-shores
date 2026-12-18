@@ -33,9 +33,75 @@ html, body {
   user-select: none;
 }
 
-.en-italic {
-  font-family: "Georgia", "Times New Roman", serif;
+.en-italic,
+.en-serif-italic {
+  font-family: "Cormorant Garamond", "Georgia", "Times New Roman", serif;
   font-style: italic;
+}
+
+.ui-svg {
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.svg-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 鼠标静止自动淡出 */
+.hud-auto-fade {
+  transition: opacity 0.65s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body.hud-idle .hud-auto-fade {
+  opacity: 0.14;
+}
+
+body.hud-idle .hud-auto-fade:hover {
+  opacity: 1;
+}
+
+/* 沉浸模式：一键隐藏所有操作面板，让地球成为绝对主角 */
+body.immersive-mode .top-hud,
+body.immersive-mode .left-sidebar,
+body.immersive-mode .sidebar-collapse-handle,
+body.immersive-mode .bottom-hud,
+body.immersive-mode .right-drawer,
+body.immersive-mode .settings-drawer,
+body.immersive-mode .local-trip-stage,
+body.immersive-mode .local-arrival-card {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.immersive-restore-btn {
+  position: fixed;
+  right: 22px;
+  bottom: 20px;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(5, 13, 30, 0.55);
+  backdrop-filter: blur(12px);
+  color: #cbd5e1;
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  opacity: 0.45;
+  transition: all 0.25s ease;
+}
+
+.immersive-restore-btn:hover {
+  opacity: 1;
+  border-color: var(--cyan-300);
+  color: #fff;
 }
 
 .hidden {
@@ -1722,6 +1788,468 @@ textarea:focus {
   border-top: 1px solid rgba(148, 163, 184, 0.16);
 }
 
+/* 统一博物馆设置抽屉 */
+.settings-drawer {
+  position: fixed;
+  top: 78px;
+  right: 22px;
+  bottom: 76px;
+  width: 365px;
+  z-index: 32;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--glass-bg-heavy);
+}
+
+.settings-group {
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.settings-group:last-child {
+  border-bottom: none;
+}
+
+.settings-group-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--cyan-300);
+  margin-bottom: 9px;
+}
+
+.settings-btn-row {
+  display: flex;
+  gap: 8px;
+}
+
+.settings-btn-col {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.snapshots-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.snapshot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: rgba(15, 28, 56, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  font-size: 11.5px;
+}
+
+.snapshot-meta {
+  color: #cbd5e1;
+}
+
+.snapshot-sub {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+/* 五态生命状态网格选择器 */
+.status-picker-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.shore-btn[data-status="arrived"].active,
+.shore-btn[data-status="traveling"].active {
+  border-color: rgba(251, 191, 36, 0.68);
+  background: linear-gradient(180deg, rgba(251, 191, 36, 0.24), rgba(217, 119, 6, 0.12));
+  color: #fef3c7;
+}
+
+.shore-btn[data-status="beyond"].active,
+.shore-btn[data-status="upcoming"].active {
+  border-color: rgba(125, 211, 252, 0.68);
+  background: linear-gradient(180deg, rgba(14, 165, 233, 0.28), rgba(2, 132, 199, 0.15));
+  color: #e0f2fe;
+}
+
+/* 电影感独立旅行杂志卡片 */
+.drawer-magazine {
+  padding: 0 !important;
+  gap: 0 !important;
+}
+
+.mag-hero {
+  position: relative;
+  width: 100%;
+  height: 210px;
+  overflow: hidden;
+  background: radial-gradient(circle at 30% 30%, rgba(30, 58, 138, 0.5), rgba(2, 6, 17, 0.95));
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  flex-shrink: 0;
+}
+
+.mag-hero img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  cursor: zoom-in;
+}
+
+.mag-hero-placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 18px;
+  background: linear-gradient(160deg, rgba(14, 34, 68, 0.55), rgba(2, 6, 17, 0.92));
+}
+
+.mag-hero-gradient {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 35%, rgba(4, 11, 26, 0.92) 100%);
+  pointer-events: none;
+}
+
+.mag-hero-caption {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 14px;
+}
+
+.mag-status-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 10.5px;
+  letter-spacing: 0.6px;
+  margin-bottom: 5px;
+  border: 1px solid rgba(254, 243, 199, 0.45);
+  background: rgba(251, 191, 36, 0.16);
+  color: #fef3c7;
+}
+
+.mag-status-pill.is-beyond {
+  border-color: rgba(125, 211, 252, 0.5);
+  background: rgba(56, 189, 248, 0.16);
+  color: #e0f2fe;
+}
+
+.mag-body {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.mag-meta-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(3, 10, 26, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  font-size: 11.5px;
+}
+
+.mag-meta-label {
+  color: var(--text-muted);
+  font-size: 10.5px;
+}
+
+.mag-meta-val {
+  color: #f1f5f9;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+/* 复古打孔票根卡片 */
+.ticket-stub {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.12), rgba(15, 23, 42, 0.72));
+  border: 1px dashed rgba(251, 191, 36, 0.42);
+  font-size: 12px;
+  color: #fef3c7;
+}
+
+.mag-song-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(15, 28, 56, 0.5);
+  border: 1px solid rgba(125, 211, 252, 0.22);
+  font-size: 12px;
+}
+
+.mag-neighbors {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* 「彼岸已成此岸」专属纪念仪式幕布 */
+.ceremony-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgba(2, 6, 17, 0.72);
+  backdrop-filter: blur(10px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.ceremony-card {
+  width: min(500px, 92vw);
+  padding: 30px 28px;
+  text-align: center;
+  background: radial-gradient(circle at top, rgba(251, 191, 36, 0.14), rgba(5, 13, 30, 0.94) 65%);
+  border: 1px solid rgba(254, 243, 199, 0.48);
+  box-shadow: 0 0 60px rgba(251, 191, 36, 0.22);
+  animation: toastIn 0.4s ease-out;
+}
+
+.ceremony-kicker {
+  font-size: 13px;
+  letter-spacing: 2.2px;
+  color: var(--gold-300);
+}
+
+.ceremony-title {
+  font-size: 28px;
+  font-weight: 700;
+  color: #ffffff;
+  margin-top: 8px;
+}
+
+.ceremony-days {
+  font-size: 15px;
+  color: #fef3c7;
+  margin-top: 10px;
+}
+
+.ceremony-wish-box {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: rgba(2, 8, 22, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  text-align: left;
+}
+
+.ceremony-wish-label {
+  font-size: 11px;
+  color: var(--cyan-300);
+  margin-bottom: 6px;
+}
+
+.ceremony-wish-box blockquote {
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: #e2e8f0;
+}
+
+/* 浪漫「漫游」重逢卡片 */
+.wander-card {
+  position: fixed;
+  left: 34px;
+  bottom: 34px;
+  width: min(360px, 88vw);
+  z-index: 45;
+  padding: 18px;
+  background: rgba(5, 13, 30, 0.84);
+  border: 1px solid rgba(254, 243, 199, 0.35);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.72);
+  animation: toastIn 0.55s ease-out;
+}
+
+.wander-kicker {
+  font-size: 11.5px;
+  letter-spacing: 2px;
+  color: var(--gold-300);
+  margin-bottom: 10px;
+}
+
+.wander-photo-wrap {
+  width: 100%;
+  height: 175px;
+  border-radius: 9px;
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+
+.wander-photo-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.wander-city {
+  font-size: 20px;
+  color: #fff;
+}
+
+.wander-date {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.wander-quote {
+  margin-top: 10px;
+  font-size: 13.5px;
+  line-height: 1.75;
+  color: #e2e8f0;
+}
+
+.wander-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+/* Time Machine 年份滑轨 */
+.time-machine-years {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tm-year-btn {
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(10, 22, 46, 0.58);
+  color: #cbd5e1;
+  font-size: 12px;
+  font-family: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.tm-year-btn:hover,
+.tm-year-btn.active {
+  border-color: rgba(254, 243, 199, 0.65);
+  background: rgba(251, 191, 36, 0.2);
+  color: #fef3c7;
+}
+
+.tm-year-btn.is-future {
+  border-style: dashed;
+  border-color: rgba(125, 211, 252, 0.4);
+}
+
+/* 行程卡片内分段明细直编列表 */
+.trip-leg-list {
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.trip-leg-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: rgba(3, 10, 26, 0.45);
+  border: 1px solid rgba(56, 189, 248, 0.1);
+  font-size: 11.5px;
+  color: #cbd5e1;
+  transition: border-color 0.15s;
+}
+
+.trip-leg-row:hover {
+  border-color: rgba(125, 211, 252, 0.35);
+}
+
+.trip-leg-info {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trip-leg-edit-btn {
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 28, 56, 0.6);
+  color: var(--cyan-300);
+  font-size: 10.5px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.trip-leg-edit-btn:hover {
+  border-color: var(--cyan-300);
+  color: #fff;
+}
+
+/* 杂志卡片内历次造访切换胶囊 */
+.mag-visit-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mag-visit-tab {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 28, 56, 0.52);
+  color: #cbd5e1;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.mag-visit-tab.active {
+  border-color: rgba(254, 243, 199, 0.65);
+  background: rgba(251, 191, 36, 0.2);
+  color: #fef3c7;
+}
+
+/* 手机端专属操作坞（桌面隐藏） */
+.mobile-dock {
+  display: none;
+}
+
 @media (max-width: 1500px) {
   .top-hud { gap: 8px; left: 14px; right: 14px; }
   .brand-pod { padding: 7px 12px; }
@@ -1740,4 +2268,153 @@ textarea:focus {
   .sidebar-collapse-handle { left: 320px; }
   .right-drawer { width: 340px; }
   .local-trip-stage { width: calc(100vw - 44px); }
+}
+
+/* 手机端全面适配 (<= 768px)：底部抽屉 + 单行顶栏 + 底部操作坞 */
+@media (max-width: 768px) {
+  .top-hud {
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    gap: 6px;
+  }
+
+  .brand-pod {
+    padding: 6px 10px;
+    gap: 7px;
+  }
+
+  .brand-orb {
+    width: 20px;
+    height: 20px;
+  }
+
+  .brand-title {
+    font-size: 13.5px;
+  }
+
+  .brand-title .brand-zh {
+    display: none;
+  }
+
+  .actions-pod {
+    padding: 4px 6px;
+    gap: 4px;
+  }
+
+  .save-status-pill {
+    display: none;
+  }
+
+  .mode-btn {
+    padding: 4px 7px;
+    font-size: 11px;
+  }
+
+  .hud-icon-btn {
+    padding: 5px 7px;
+  }
+
+  .hud-icon-btn span:last-child {
+    display: none;
+  }
+
+  /* 手机端将左侧边栏、手账抽屉与设置抽屉转化为优雅的底部半屏抽屉 */
+  .sidebar-collapse-handle,
+  .telemetry-pill {
+    display: none !important;
+  }
+
+  .left-sidebar,
+  .right-drawer,
+  .settings-drawer {
+    top: auto !important;
+    left: 8px !important;
+    right: 8px !important;
+    bottom: 64px !important;
+    width: auto !important;
+    height: 62vh;
+    max-height: 68vh;
+    border-radius: 18px 18px 12px 12px;
+    transform: none !important;
+  }
+
+  .left-sidebar:not(.mobile-open) {
+    display: none !important;
+  }
+
+  .bottom-hud {
+    left: 10px;
+    right: 10px;
+    bottom: 62px;
+    justify-content: center;
+  }
+
+  .timeline-bar {
+    padding: 5px 10px;
+    gap: 6px;
+    max-width: 100%;
+  }
+
+  .btn-tour-play {
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+
+  .mobile-dock {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    z-index: 35;
+    padding: 5px;
+    border-radius: 14px;
+  }
+
+  .mobile-dock-btn {
+    padding: 9px 4px;
+    border-radius: 10px;
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    background: rgba(10, 22, 46, 0.72);
+    color: #e2e8f0;
+    font-size: 12px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+  }
+
+  .mobile-dock-btn.active {
+    border-color: rgba(125, 211, 252, 0.65);
+    background: rgba(14, 165, 233, 0.25);
+    color: #fff;
+  }
+
+  .mobile-dock-btn.accent {
+    border-color: rgba(254, 243, 199, 0.5);
+    background: rgba(251, 191, 36, 0.2);
+    color: #fef3c7;
+  }
+
+  .local-trip-stage {
+    top: 56px;
+    width: calc(100vw - 20px);
+    padding: 8px 10px;
+  }
+
+  .local-arrival-card {
+    right: 10px;
+    left: 10px;
+    width: auto;
+    bottom: 116px;
+  }
+
+  .wander-card {
+    left: 12px;
+    right: 12px;
+    width: auto;
+    bottom: 72px;
+  }
 }

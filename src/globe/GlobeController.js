@@ -38,6 +38,8 @@ export class GlobeController {
     this.isLocalTripMode = false;
     this.pickingMode = false;
     this.autoRotatePref = true;
+    this.userBloomStrength = 0.92;
+    this.currentEdition = 'splendid';
 
     this.cameraTween = null;
     this.pointerDownPos = { x: 0, y: 0 };
@@ -130,11 +132,17 @@ export class GlobeController {
   }
 
   setBloomStrength(val) {
-    this.bloomPass.strength = Number(val);
+    this.userBloomStrength = Number(val);
+    this.bloomPass.strength = this.currentEdition === 'splendid' ? this.userBloomStrength : 0.12;
   }
 
-  setVisualMode(mode) {
-    this.earthModel.setVisualMode(mode);
+  setEdition(edition) {
+    this.currentEdition = edition || 'splendid';
+    const isPlain = this.currentEdition === 'physical' || this.currentEdition === 'political';
+    this.earthModel.setEdition(this.currentEdition);
+    this.cosmos.setEditionAllowsRings(this.currentEdition === 'splendid');
+    this.markersAndArcs.setPlainMode(isPlain);
+    this.bloomPass.strength = isPlain ? 0.12 : this.userBloomStrength;
   }
 
   setCloudsVisible(visible) {

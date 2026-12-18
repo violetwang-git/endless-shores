@@ -1,4 +1,4 @@
-import { haversineDistanceKm } from '../utils/geo.js';
+import { haversineDistanceKm, normalizeCityName } from '../utils/geo.js';
 
 /**
  * 离线全球与中国热门城市索引库（支持中文、英文、拼音/缩写检索）
@@ -171,14 +171,15 @@ export async function searchCitiesOnline(query) {
   const q = (query || '').trim();
   if (q.length < 2) return [];
   try {
-    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language=zh-CN&q=${encodeURIComponent(q)}`;
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=8&accept-language=zh-CN&q=${encodeURIComponent(q)}`;
     const resp = await fetch(url, { signal: AbortSignal.timeout(4000) });
     if (!resp.ok) return [];
     const list = await resp.json();
     return list.map((item) => {
       const parts = (item.display_name || '').split(',').map((s) => s.trim());
+      const rawName = item.name || parts[0] || q;
       return {
-        name: item.name || parts[0] || q,
+        name: normalizeCityName(rawName) || rawName,
         nameEn: item.name || '',
         country: parts[parts.length - 1] || '',
         code: '',
@@ -191,6 +192,31 @@ export async function searchCitiesOnline(query) {
   } catch {
     return [];
   }
+}
+
+/**
+ * 合并离线与联网城市检索结果，自动按标准化地名与 35km 距离去重（告别「成都 / 成都市」重复）
+ */
+export function mergeDeduplicatedCities(offlineList = [], onlineList = [], limit = 10) {
+  const merged = [];
+  const seenKeys = new Set();
+
+  for (const item of [...offlineList, ...onlineList]) {
+    const norm = normalizeCityName(item.name);
+    const key = `${norm}|${item.country || ''}`;
+    const isNearDuplicate = merged.some(
+      (m) =>
+        normalizeCityName(m.name) === norm ||
+        (haversineDistanceKm(m.lat, m.lng, item.lat, item.lng) < 35 &&
+          (normalizeCityName(m.name).includes(norm) || norm.includes(normalizeCityName(m.name))))
+    );
+    if (!seenKeys.has(key) && !isNearDuplicate) {
+      seenKeys.add(key);
+      merged.push(item);
+    }
+    if (merged.length >= limit) break;
+  }
+  return merged;
 }
 
 /**
@@ -260,10 +286,15 @@ export function getDemoDataset() {
       originLng: 121.4737,
       transportMode: 'flight',
       transportNote: 'MU5401 虹桥→双流',
+      status: 'arrived',
+      visitCount: 3,
+      song: '成都 · 赵雷',
+      ambientSound: 'rain',
+      ticket: { kind: '登机牌', code: 'MU5401 · 12A', seat: 'PVG → CTU' },
       date: '2025-10-02',
       tags: ['美食', '集结出发'],
       rating: 5,
-      notes: '从上海飞抵天府之国，夜游锦里吃一顿地道牛油火锅，为进藏线高原自驾蓄满能量。',
+      notes: '第 3 次回到天府之国，夜游锦里在微雨中吃一顿地道牛油火锅，为进藏线高原自驾蓄满能量。',
       photos: [],
       isDemo: true,
     },
@@ -395,6 +426,11 @@ export function getDemoDataset() {
       originLng: 135.5023,
       transportMode: 'train',
       transportNote: 'JR 京都线新快速',
+      status: 'arrived',
+      visitCount: 2,
+      song: 'Merry Christmas Mr. Lawrence',
+      ambientSound: 'breeze',
+      ticket: { kind: 'JR Pass', code: 'KANSAI-0412', seat: '自由席' },
       date: '2026-04-12',
       tags: ['古都', '铁道'],
       rating: 5,
@@ -532,6 +568,12 @@ export function getDemoDataset() {
       originLng: 121.4737,
       transportMode: 'flight',
       transportNote: '彼岸远航 · 飞往南极门户',
+      status: 'upcoming',
+      shoreType: 'beyond',
+      wishCreatedAt: '2025-11-26',
+      wishNote: '面对地球的无穷点位，想去世界最南端的火地岛看一眼灯塔，乘破冰船穿越德雷克海峡。',
+      song: 'The Lighthouse · Hania Rani',
+      ambientSound: 'ocean',
       date: '2027-02-14',
       tags: ['彼岸', '世界尽头灯塔'],
       rating: 5,
@@ -554,6 +596,12 @@ export function getDemoDataset() {
       originLng: 113.2644,
       transportMode: 'flight',
       transportNote: '南十字星下的彼岸之约',
+      status: 'beyond',
+      shoreType: 'beyond',
+      wishCreatedAt: '2025-08-19',
+      wishNote: '希望在南半球的秋天环湖自驾，在瓦卡蒂普湖畔仰望银河与南十字星。',
+      song: 'Clair de Lune · Debussy',
+      ambientSound: 'breeze',
       date: '2027-05-01',
       tags: ['彼岸', '南半球星空'],
       rating: 5,
