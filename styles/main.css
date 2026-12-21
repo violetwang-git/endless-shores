@@ -157,49 +157,19 @@ body.immersive-mode .mobile-dock {
   pointer-events: none !important;
 }
 
-body.pure-earth-mode .top-hud,
-body.pure-earth-mode .left-sidebar,
-body.pure-earth-mode .sidebar-collapse-handle,
-body.pure-earth-mode .bottom-hud,
-body.pure-earth-mode .mobile-dock,
-body.pure-earth-mode .local-trip-stage,
-body.pure-earth-mode .right-drawer,
-body.pure-earth-mode .settings-drawer,
-body.pure-earth-mode .wander-card {
-  opacity: 0 !important;
-  pointer-events: none !important;
-}
-
-.pure-earth-bar {
+.immersive-dock {
   position: fixed;
-  bottom: 24px;
+  bottom: 22px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 42;
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px 18px;
-  max-width: calc(100vw - 24px);
-}
-
-.pure-bar-title {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 14px;
-}
-
-.pure-bar-sub {
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
-.pure-bar-controls {
-  display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
+  gap: 10px 14px;
+  padding: 10px 18px;
+  max-width: calc(100vw - 24px);
   font-size: 11.5px;
 }
 
@@ -212,7 +182,7 @@ body.pure-earth-mode .wander-card {
 }
 
 .pure-ctrl-chip input[type="range"] {
-  width: 64px;
+  width: 60px;
 }
 
 .dynamics-popover {
@@ -251,6 +221,60 @@ body.pure-earth-mode .wander-card {
 .astro-badge {
   font-size: 10.5px;
   color: var(--champagne);
+}
+
+body.far-cosmos-hud .top-hud,
+body.far-cosmos-hud .left-sidebar,
+body.far-cosmos-hud .sidebar-collapse-handle,
+body.far-cosmos-hud .bottom-hud,
+body.far-cosmos-hud .mobile-dock {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.pale-blue-dot-quote {
+  position: fixed;
+  left: 50%;
+  bottom: 42px;
+  transform: translateX(-50%);
+  z-index: 44;
+  text-align: center;
+  pointer-events: none;
+  padding: 10px 20px;
+  max-width: calc(100vw - 32px);
+  animation: pbdFadeIn 1.4s ease forwards;
+}
+
+@keyframes pbdFadeIn {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.pbd-en {
+  font-size: 16px;
+  color: rgba(232, 230, 225, 0.88);
+  letter-spacing: 0.8px;
+}
+
+.pbd-zh {
+  margin-top: 4px;
+  font-size: 13px;
+  font-family: 'Noto Serif SC', 'SimSun', 'STSong', serif;
+  color: rgba(216, 189, 136, 0.88);
+  letter-spacing: 2px;
+}
+
+.pbd-note {
+  display: block;
+  margin-top: 6px;
+  font-size: 10px;
+  color: rgba(150, 158, 169, 0.58);
+  animation: pbdNoteFadeOut 1.2s ease 4.5s forwards;
+}
+
+@keyframes pbdNoteFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
 .immersive-restore-btn {
@@ -323,15 +347,17 @@ body.pure-earth-mode .wander-card {
 
 .floating-carrier {
   position: absolute;
-  transform: translate(-50%, -128%);
+  left: 0;
+  top: 0;
+  transform: translate3d(-9999px, -9999px, 0);
+  will-change: transform;
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 5px 12px 5px 8px;
   border-radius: 999px;
-  background: rgba(15, 22, 32, 0.78);
+  background: rgba(10, 16, 26, 0.90);
   border: 1px solid rgba(216, 189, 136, 0.36);
-  backdrop-filter: blur(12px);
 }
 
 .carrier-icon {
@@ -951,10 +977,211 @@ textarea:focus {
 
 .trip-card-actions {
   margin-top: 10px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.btn-trip-lite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  font-size: 12px;
+  font-family: inherit;
+  letter-spacing: 0.4px;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s, opacity 0.2s;
+}
+
+.btn-trip-play {
+  color: rgba(216, 189, 136, 0.88);
+}
+
+.btn-trip-play:hover,
+.btn-trip-play:active {
+  background: rgba(216, 189, 136, 0.12);
+  color: var(--champagne);
+}
+
+.btn-trip-add {
+  color: rgba(232, 230, 225, 0.82);
+}
+
+.btn-trip-add:hover,
+.btn-trip-add:active {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-main);
+}
+
+.sidebar-sort-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+
+.sidebar-sort-select {
+  width: auto !important;
+  min-width: 118px;
+  padding: 4px 8px !important;
+  font-size: 11px !important;
+  border-radius: 7px !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  color: var(--text-muted) !important;
+}
+
+.sidebar-jump-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  flex: 1;
+  justify-content: flex-end;
+}
+
+.jump-pill-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  cursor: pointer;
+  font-family: 'IBM Plex Mono', monospace;
+}
+
+.jump-pill-btn:hover {
+  background: rgba(216, 189, 136, 0.16);
+  color: var(--champagne);
+}
+
+.az-group-header {
+  font-size: 10.5px;
+  font-family: 'IBM Plex Mono', monospace;
+  color: var(--champagne);
+  letter-spacing: 1px;
+  padding: 6px 4px 3px;
+  margin-top: 2px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.btn-pin-beyond {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  padding: 4px 6px;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 0.2s, color 0.2s;
+}
+
+.btn-pin-beyond:hover,
+.btn-pin-beyond.pinned {
+  opacity: 1;
+  color: var(--glacier);
+}
+
+.dup-route-banner {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(216, 189, 136, 0.12);
+  border: 1px solid rgba(216, 189, 136, 0.35);
+  font-size: 12px;
+  color: var(--text-main);
+  line-height: 1.5;
+}
+
+.dup-route-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.trip-date-auto-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 11px;
+}
+
+.trip-date-mode-note {
+  color: var(--text-muted);
+}
+
+.journey-geo-entry {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--glass-border);
+}
+
+.journey-geo-panel {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.jg-essay {
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--text-main);
+  font-family: 'Noto Serif SC', 'SimSun', 'STSong', serif;
+}
+
+.jg-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+}
+
+.jg-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-muted);
+}
+
+.jg-row strong {
+  color: var(--champagne);
+  font-weight: 400;
+  text-align: right;
+}
+
+.jg-landmarks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.jg-chip {
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(145, 197, 219, 0.12);
+  color: var(--glacier);
+}
+
+.jg-note {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.45;
 }
 
 .stop-item-card {
@@ -1543,6 +1770,8 @@ textarea:focus {
   background: transparent;
   color: var(--text-muted);
   font-size: 11.5px;
+  font-family: 'Noto Serif SC', 'SimSun', 'STSong', serif;
+  font-style: normal;
   cursor: pointer;
   white-space: nowrap;
   transition: all 0.2s ease;
@@ -1578,10 +1807,12 @@ textarea:focus {
 }
 
 .time-ruler-active-year {
-  font-size: 20px;
+  font-size: 19px;
+  font-family: 'Noto Serif SC', 'SimSun', 'STSong', serif;
+  font-style: normal;
   color: var(--text-main);
   white-space: nowrap;
-  min-width: 72px;
+  min-width: 56px;
   text-align: right;
 }
 
@@ -1671,7 +1902,7 @@ textarea:focus {
 
 .toast-container {
   position: fixed;
-  bottom: 68px;
+  bottom: 72px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 80;
@@ -1679,6 +1910,10 @@ textarea:focus {
   flex-direction: column;
   gap: 6px;
   pointer-events: none;
+}
+
+body.immersive-mode .toast-container {
+  bottom: 136px;
 }
 
 .toast-msg {
