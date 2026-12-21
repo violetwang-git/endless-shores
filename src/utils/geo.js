@@ -14,10 +14,10 @@ export const TRANSPORT_MODES = {
     badgeText: '航空飞线',
     isAerial: true,
     altitudeScale: 1.0,
-    surfaceOffset: 0.35,
-    pulseFreq: 2.0,
-    dashRatio: 1.0, // 连续流光能量束
-    tubeRadius: 0.24,
+    surfaceOffset: 0.24,
+    pulseFreq: 1.0,
+    dashRatio: 1.0, // 统一连续实线
+    tubeRadius: 0.135,
   },
   train: {
     id: 'train',
@@ -25,10 +25,10 @@ export const TRANSPORT_MODES = {
     icon: '🚄',
     badgeText: '铁道专线',
     isAerial: false,
-    surfaceOffset: 0.34,
-    pulseFreq: 18.0,
-    dashRatio: 0.72, // 高频轨道节拍线
-    tubeRadius: 0.20,
+    surfaceOffset: 0.30,
+    pulseFreq: 1.0,
+    dashRatio: 1.0, // 统一连续实线
+    tubeRadius: 0.13,
   },
   car: {
     id: 'car',
@@ -36,10 +36,10 @@ export const TRANSPORT_MODES = {
     icon: '🚗',
     badgeText: '公路自驾',
     isAerial: false,
-    surfaceOffset: 0.28,
-    pulseFreq: 6.0,
-    dashRatio: 1.0, // 饱满实线导引带
-    tubeRadius: 0.21,
+    surfaceOffset: 0.26,
+    pulseFreq: 1.0,
+    dashRatio: 1.0, // 统一连续实线
+    tubeRadius: 0.13,
   },
   ship: {
     id: 'ship',
@@ -48,9 +48,9 @@ export const TRANSPORT_MODES = {
     badgeText: '海上航线',
     isAerial: false,
     surfaceOffset: 0.25,
-    pulseFreq: 10.0,
-    dashRatio: 0.55, // 海上长划波纹线
-    tubeRadius: 0.20,
+    pulseFreq: 1.0,
+    dashRatio: 1.0, // 统一连续实线
+    tubeRadius: 0.13,
   },
   bike: {
     id: 'bike',
@@ -58,10 +58,10 @@ export const TRANSPORT_MODES = {
     icon: '🚴',
     badgeText: '骑行漫游',
     isAerial: false,
-    surfaceOffset: 0.24,
-    pulseFreq: 24.0,
-    dashRatio: 0.62,
-    tubeRadius: 0.16,
+    surfaceOffset: 0.23,
+    pulseFreq: 1.0,
+    dashRatio: 1.0, // 统一连续实线
+    tubeRadius: 0.115,
   },
   walk: {
     id: 'walk',
@@ -70,9 +70,9 @@ export const TRANSPORT_MODES = {
     badgeText: '徒步探索',
     isAerial: false,
     surfaceOffset: 0.22,
-    pulseFreq: 32.0,
-    dashRatio: 0.48,
-    tubeRadius: 0.15,
+    pulseFreq: 1.0,
+    dashRatio: 1.0, // 统一连续实线
+    tubeRadius: 0.11,
   },
 };
 
@@ -231,9 +231,9 @@ export function generateRoutePoints(
     const u0 = latLngToVector3(start.lat, start.lng, 1).normalize();
     const u1 = latLngToVector3(end.lat, end.lng, 1).normalize();
     const steps = Math.max(56, Math.min(140, Math.round(distKm / 45) + 56));
-    // 扁平制图模式(自然/行政版)取消高空抛物抬升，紧贴球面大圆弧线；华丽版保留高空弧度
-    const maxArcAlt = flatRoutes ? 0 : Math.max(1.8, Math.min(32, Math.pow(distKm, 0.62) * 0.145));
-    const baseOffset = flatRoutes ? 0.24 : cfg.surfaceOffset;
+    // 贴近地球表面的整体限高抛物飞线（最高不超过 4.2）
+    const maxArcAlt = flatRoutes ? 0 : Math.max(0.45, Math.min(4.2, Math.pow(distKm, 0.45) * 0.042));
+    const baseOffset = flatRoutes ? 0.18 : cfg.surfaceOffset;
     const pts = [];
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;

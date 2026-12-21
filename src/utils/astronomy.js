@@ -86,3 +86,21 @@ export function formatUtcHours(utcHours) {
   const m = String(totalMin % 60).padStart(2, '0');
   return `${h}:${m} UTC`;
 }
+
+/**
+ * 根据日期计算真实月龄与绕地相位角（朔望月 29.53058867 天）
+ */
+export function computeMoonState(date = new Date()) {
+  const knownNewMoonMs = Date.UTC(2000, 0, 6, 18, 14, 0);
+  const synodicDays = 29.53058867;
+  const diffDays = (date.getTime() - knownNewMoonMs) / 86400000;
+  const phase = ((diffDays / synodicDays) % 1 + 1) % 1;
+  const illumination = 0.5 * (1 - Math.cos(phase * Math.PI * 2));
+  const orbitAngleRad = phase * Math.PI * 2;
+  return {
+    phase,
+    illumination: Number(illumination.toFixed(2)),
+    orbitAngleRad,
+    ageDays: Number((phase * synodicDays).toFixed(1)),
+  };
+}
