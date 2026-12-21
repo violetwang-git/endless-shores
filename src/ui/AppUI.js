@@ -16,6 +16,8 @@ import {
   saveTrip,
   removeTrip,
   saveSettings,
+  findDuplicateRouteFootprint,
+  recalculateTripDates,
   createSnapshotNow,
   restoreSnapshotById,
   syncToGitHubGist,
@@ -28,6 +30,12 @@ import {
   importBackupJson,
   computeAnalytics,
 } from '../services/storage.js';
+import {
+  getCityInitial,
+  sortTripsList,
+  sortThisShoresList,
+  sortBeyondShoresList,
+} from '../utils/sorting.js';
 import { generateStarlightPoster } from './PosterGenerator.js';
 import { ICONS, getTransportSvg } from './icons.js';
 import { ambientSound, AMBIENT_PRESETS } from '../audio/AmbientSound.js';
@@ -123,7 +131,15 @@ export class AppUI {
 
       btnWander: document.getElementById('btn-wander'),
       btnImmersive: document.getElementById('btn-immersive'),
+      immersiveDock: document.getElementById('immersive-dock'),
       btnExitImmersive: document.getElementById('btn-exit-immersive'),
+      immChkPure: document.getElementById('imm-chk-pure'),
+      pureRotateSpeed: document.getElementById('pure-rotate-speed'),
+      pureChkClouds: document.getElementById('pure-chk-clouds'),
+      pureChkStars: document.getElementById('pure-chk-stars'),
+      pureChkAurora: document.getElementById('pure-chk-aurora'),
+      pureChkLights: document.getElementById('pure-chk-lights'),
+      btnPureFullscreen: document.getElementById('btn-pure-fullscreen'),
       btnLayerPicker: document.getElementById('btn-layer-picker'),
       layerPopover: document.getElementById('layer-popover'),
       currentEditionLabel: document.getElementById('current-edition-label'),
@@ -135,15 +151,7 @@ export class AppUI {
       chkRealtimeMonth: document.getElementById('chk-realtime-month'),
       sliderSeasonMonth: document.getElementById('slider-season-month'),
       astroMonthReadout: document.getElementById('astro-month-readout'),
-      btnPureEarth: document.getElementById('btn-pure-earth'),
-      pureEarthBar: document.getElementById('pure-earth-bar'),
-      pureRotateSpeed: document.getElementById('pure-rotate-speed'),
-      pureChkClouds: document.getElementById('pure-chk-clouds'),
-      pureChkStars: document.getElementById('pure-chk-stars'),
-      pureChkAurora: document.getElementById('pure-chk-aurora'),
-      pureChkLights: document.getElementById('pure-chk-lights'),
-      btnPureFullscreen: document.getElementById('btn-pure-fullscreen'),
-      btnExitPureEarth: document.getElementById('btn-exit-pure-earth'),
+      paleBlueDotQuote: document.getElementById('pale-blue-dot-quote'),
       btnOpenSettings: document.getElementById('btn-open-settings'),
       settingsDrawer: document.getElementById('settings-drawer'),
       btnCloseSettings: document.getElementById('btn-close-settings'),
@@ -233,6 +241,8 @@ export class AppUI {
       editTripSub: document.getElementById('edit-trip-sub'),
       editTripStart: document.getElementById('edit-trip-start'),
       editTripEnd: document.getElementById('edit-trip-end'),
+      tripDateModeNote: document.getElementById('trip-date-mode-note'),
+      btnRestoreAutoDates: document.getElementById('btn-restore-auto-dates'),
       btnDeleteTripOnly: document.getElementById('btn-delete-trip-only'),
       btnDeleteTripAll: document.getElementById('btn-delete-trip-all'),
 
@@ -253,6 +263,8 @@ export class AppUI {
       tabCountTrips: document.getElementById('tab-count-trips'),
       tabCountThis: document.getElementById('tab-count-this'),
       tabCountBeyond: document.getElementById('tab-count-beyond'),
+      selectSidebarSort: document.getElementById('select-sidebar-sort'),
+      sidebarJumpStrip: document.getElementById('sidebar-jump-strip'),
       tripsList: document.getElementById('trips-list-container'),
       stopsList: document.getElementById('stops-list-container'),
       beyondList: document.getElementById('beyond-list-container'),
@@ -287,6 +299,13 @@ export class AppUI {
       originSuggestions: document.getElementById('origin-city-suggestions'),
       formTransportNote: document.getElementById('form-transport-note'),
       formDate: document.getElementById('form-date'),
+      formArrivalDate: document.getElementById('form-arrival-date'),
+      formDepTime: document.getElementById('form-dep-time'),
+      formArrTime: document.getElementById('form-arr-time'),
+      dupRouteBanner: document.getElementById('dup-route-banner'),
+      dupRouteMsg: document.getElementById('dup-route-msg'),
+      btnDupEditExisting: document.getElementById('btn-dup-edit-existing'),
+      btnDupDismiss: document.getElementById('btn-dup-dismiss'),
       formVisitCount: document.getElementById('form-visit-count'),
       formAmbientSound: document.getElementById('form-ambient-sound'),
       formSong: document.getElementById('form-song'),
@@ -364,13 +383,13 @@ export class AppUI {
   }
 
   _applyInitialSettings() {
-    const editionNames = { splendid: '华丽', physical: '自然', political: '行政' };
+    const editionNames = { splendid: '跃金', physical: '山海', political: '疆域' };
     const edition = this.settings.edition || 'splendid';
     document.querySelectorAll('.layer-opt-btn[data-edition]').forEach((b) => {
       b.classList.toggle('active', b.dataset.edition === edition);
     });
     if (this.el.currentEditionLabel) {
-      this.el.currentEditionLabel.textContent = editionNames[edition] || '华丽';
+      this.el.currentEditionLabel.textContent = editionNames[edition] || '跃金';
     }
     this.globe.setEdition(edition);
 
@@ -417,8 +436,8 @@ export class AppUI {
   }
 
   _bindUIEvents() {
-    // 地球三版本图层选择器（华丽 / 自然 / 行政）
-    const editionNames = { splendid: '华丽', physical: '自然', political: '行政' };
+    // 地球三版本图层选择器（跃金 / 山海 / 疆域）
+    const editionNames = { splendid: '跃金', physical: '山海', political: '疆域' };
     if (this.el.btnLayerPicker && this.el.layerPopover) {
       this.el.btnLayerPicker.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -432,7 +451,7 @@ export class AppUI {
           b.classList.toggle('active', b.dataset.edition === edition)
         );
         if (this.el.currentEditionLabel) {
-          this.el.currentEditionLabel.textContent = editionNames[edition] || '华丽';
+          this.el.currentEditionLabel.textContent = editionNames[edition] || '跃金';
         }
         this.el.layerPopover?.classList.add('hidden');
         this.settings.edition = edition;
@@ -483,13 +502,23 @@ export class AppUI {
     });
     this.el.btnLocalRecord?.addEventListener('click', toggleVideoExport);
 
-    // 一键沉浸模式
+    // 统一「沉浸（含纯净观星）」模式
     const setImmersive = (val) => {
       this.isImmersive = Boolean(val);
       document.body.classList.toggle('immersive-mode', this.isImmersive);
-      this.el.btnExitImmersive.classList.toggle('hidden', !this.isImmersive);
+      this.el.immersiveDock?.classList.toggle('hidden', !this.isImmersive);
       if (this.isImmersive) {
         this.el.settingsDrawer.classList.add('hidden');
+        this.el.rightDrawer.classList.add('hidden');
+        this.el.layerPopover?.classList.add('hidden');
+        this.el.dynamicsPopover?.classList.add('hidden');
+        this.showToast('已进入沉浸模式 · 点击地球空白处可收起/唤醒控制栏', 2200);
+      } else {
+        this._setPureEarthInImmersive(false);
+        this.globe.setStarsVisible(true);
+        this.globe.earthModel.setCityLightsOpacity(1.0);
+        this.globe.setCloudsVisible(this.settings.showClouds !== false);
+        this.globe.setAutoRotateSpeed(0.42);
       }
     };
     this._setImmersive = setImmersive;
@@ -657,7 +686,25 @@ export class AppUI {
         this.el.tripsList.classList.toggle('hidden', this.activeTab !== 'trips');
         this.el.stopsList.classList.toggle('hidden', this.activeTab !== 'this');
         this.el.beyondList.classList.toggle('hidden', this.activeTab !== 'beyond');
+        this._syncSortSelectorForActiveTab();
+        this._renderSidebarLists();
       });
+    });
+
+    this.el.selectSidebarSort?.addEventListener('change', () => {
+      const prefs = this.settings.sortPrefs || {
+        trips: 'start_desc',
+        this: 'pinyin_asc',
+        beyond: 'added_desc',
+      };
+      prefs[this.activeTab] = this.el.selectSidebarSort.value;
+      this.settings.sortPrefs = prefs;
+      saveSettings(this.settings);
+      this._renderSidebarLists();
+    });
+
+    this.el.btnDupDismiss?.addEventListener('click', () => {
+      this.el.dupRouteBanner?.classList.add('hidden');
     });
 
     // 球面点选
@@ -671,17 +718,14 @@ export class AppUI {
     this.el.btnTogglePick.addEventListener('click', () => togglePick());
     this.el.btnCancelPick.addEventListener('click', () => togglePick(false));
 
-    // 快捷键 H (沉浸) / P (纯净地球) / Esc (退出与收起)
+    // 快捷键 H (沉浸) / Esc (退出与收起)
     document.addEventListener('keydown', (e) => {
       const tag = document.activeElement?.tagName;
       const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
       if ((e.key === 'h' || e.key === 'H') && !isTyping) {
         setImmersive(!this.isImmersive);
-      } else if ((e.key === 'p' || e.key === 'P') && !isTyping) {
-        this._setPureEarthMode(!this.isPureEarthMode);
       } else if (e.key === 'Escape') {
         if (this.isImmersive) setImmersive(false);
-        if (this.isPureEarthMode) this._setPureEarthMode(false);
         if (this.isWanderMode) this.exitWanderMode();
         if (this.globe.pickingMode) togglePick(false);
         this.el.achievementsModal.classList.add('hidden');
@@ -885,19 +929,39 @@ export class AppUI {
     });
 
     this.el.btnCloseTripModal.addEventListener('click', () => this.el.tripModal.classList.add('hidden'));
+    this.el.btnRestoreAutoDates?.addEventListener('click', async () => {
+      const id = this.el.editTripId.value;
+      if (!id) return;
+      const updated = await recalculateTripDates(id, true);
+      if (updated) {
+        const idx = this.trips.findIndex((t) => t.id === updated.id);
+        if (idx >= 0) this.trips[idx] = updated;
+        this.el.editTripStart.value = updated.startDate || '';
+        this.el.editTripEnd.value = updated.endDate || '';
+        if (this.el.tripDateModeNote) {
+          this.el.tripDateModeNote.textContent = '已恢复按站点自动推算';
+        }
+        this.refreshAll();
+        this.showToast('已恢复按行程站点自动计算日期', 2000);
+      }
+    });
     this.el.tripEditForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const id = this.el.editTripId.value;
       const title = this.el.editTripTitle.value.trim();
       if (!title) return;
       const existing = this.trips.find((t) => t.id === id) || {};
+      const nextStart = this.el.editTripStart.value;
+      const nextEnd = this.el.editTripEnd.value;
+      const datesChanged = nextStart !== (existing.startDate || '') || nextEnd !== (existing.endDate || '');
       const updated = await saveTrip({
         ...existing,
         id,
         title,
         subtitle: this.el.editTripSub.value.trim(),
-        startDate: this.el.editTripStart.value,
-        endDate: this.el.editTripEnd.value,
+        startDate: nextStart,
+        endDate: nextEnd,
+        manualDateLocked: existing.manualDateLocked || datesChanged,
       });
       const idx = this.trips.findIndex((t) => t.id === updated.id);
       if (idx >= 0) this.trips[idx] = updated;
@@ -936,6 +1000,9 @@ export class AppUI {
       else this.startLocalTripPlayback(false);
     });
     this.el.btnLocalReplay.addEventListener('click', () => this.startLocalTripPlayback(true));
+    this.el.chkLocalFollow?.addEventListener('change', () => {
+      this.globe.setFollowEnabled(this.el.chkLocalFollow.checked);
+    });
     this.el.btnExitLocal.addEventListener('click', () => this.exitLocalTripStage());
     this.el.btnCloseArrival.addEventListener('click', () => this.el.localArrivalCard.classList.add('hidden'));
     this.el.btnOpenArrivalDetail.addEventListener('click', () => {
@@ -1046,11 +1113,8 @@ export class AppUI {
       this._syncAstroReadouts();
     });
 
-    this.el.btnPureEarth?.addEventListener('click', () => {
-      this._setPureEarthMode(true);
-    });
-    this.el.btnExitPureEarth?.addEventListener('click', () => {
-      this._setPureEarthMode(false);
+    this.el.immChkPure?.addEventListener('change', () => {
+      this._setPureEarthInImmersive(this.el.immChkPure.checked);
     });
 
     this.el.pureRotateSpeed?.addEventListener('input', () => {
@@ -1077,24 +1141,10 @@ export class AppUI {
     });
   }
 
-  _setPureEarthMode(enabled) {
+  _setPureEarthInImmersive(enabled) {
     this.isPureEarthMode = Boolean(enabled);
-    document.body.classList.toggle('pure-earth-mode', this.isPureEarthMode);
+    if (this.el.immChkPure) this.el.immChkPure.checked = this.isPureEarthMode;
     this.globe.setPureEarthMode(this.isPureEarthMode);
-    if (this.isPureEarthMode) {
-      this.el.dynamicsPopover?.classList.add('hidden');
-      this.el.layerPopover?.classList.add('hidden');
-      this.el.settingsDrawer?.classList.add('hidden');
-      this.el.rightDrawer?.classList.add('hidden');
-      this.el.pureEarthBar?.classList.remove('hidden');
-      this.showToast('已进入纯净地球模式 · 点击地球空白处可隐藏/唤醒控制条');
-    } else {
-      this.el.pureEarthBar?.classList.add('hidden');
-      this.globe.setStarsVisible(true);
-      this.globe.earthModel.setCityLightsOpacity(1.0);
-      this.globe.setCloudsVisible(this.settings.showClouds !== false);
-      this.globe.setAutoRotateSpeed(0.42);
-    }
   }
 
   _syncAstroReadouts() {
@@ -1196,26 +1246,101 @@ export class AppUI {
     `;
   }
 
+  _syncSortSelectorForActiveTab() {
+    if (!this.el.selectSidebarSort) return;
+    const prefs = this.settings.sortPrefs || {
+      trips: 'start_desc',
+      this: 'pinyin_asc',
+      beyond: 'added_desc',
+    };
+    const optionsByTab = {
+      trips: [
+        ['start_desc', '开始时间倒序'],
+        ['start_asc', '开始时间正序'],
+        ['name_asc', '行程名称 A–Z'],
+        ['km_desc', '行程里程优先'],
+      ],
+      this: [
+        ['pinyin_asc', '拼音首字母 A–Z'],
+        ['date_desc', '造访时间倒序'],
+        ['visits_desc', '造访次数优先'],
+        ['country_asc', '按国家归类'],
+      ],
+      beyond: [
+        ['added_desc', '添加时间倒序'],
+        ['added_asc', '添加时间正序'],
+        ['name_asc', '城市名称 A–Z'],
+        ['plan_date_asc', '计划日期优先'],
+      ],
+    };
+    const opts = optionsByTab[this.activeTab] || optionsByTab.trips;
+    const cur = prefs[this.activeTab] || opts[0][0];
+    this.el.selectSidebarSort.innerHTML = opts
+      .map(([val, label]) => `<option value="${val}" ${val === cur ? 'selected' : ''}>${label}</option>`)
+      .join('');
+  }
+
   _renderSidebarLists() {
     const full = this.fullAnalytics || this.analytics;
     const aggThisShores = full.aggregatedThisShores || [];
     const beyondShores = this.footprints.filter((f) => f.shoreType === 'beyond');
+    const prefs = this.settings.sortPrefs || {
+      trips: 'start_desc',
+      this: 'pinyin_asc',
+      beyond: 'added_desc',
+    };
+    this._syncSortSelectorForActiveTab();
 
     this.el.tabCountTrips.textContent = this.trips.length;
     this.el.tabCountThis.textContent = aggThisShores.length;
     this.el.tabCountBeyond.textContent = `${beyondShores.length}/∞`;
 
-    if (this.trips.length === 0) {
+    // 1. 「行程」栏（支持排序 + 年份分组定位）
+    const tripStatsMap = new Map();
+    for (const trip of this.trips) {
+      const legs = full.legs.filter((l) => l.tripId === trip.id);
+      tripStatsMap.set(trip.id, { km: legs.reduce((s, l) => s + l.distanceKm, 0) });
+    }
+    const sortedTrips = sortTripsList(this.trips, tripStatsMap, prefs.trips || 'start_desc');
+
+    if (this.activeTab === 'trips' && this.el.sidebarJumpStrip) {
+      const tripYears = Array.from(
+        new Set(sortedTrips.map((t) => (t.startDate || '').slice(0, 4)).filter((y) => /^\d{4}$/.test(y)))
+      );
+      if (tripYears.length > 1) {
+        this.el.sidebarJumpStrip.classList.remove('hidden');
+        this.el.sidebarJumpStrip.innerHTML = tripYears
+          .map((y) => `<button type="button" class="jump-pill-btn" data-jump-year="${y}">${y}</button>`)
+          .join('');
+        this.el.sidebarJumpStrip.querySelectorAll('[data-jump-year]').forEach((b) => {
+          b.addEventListener('click', () => {
+            const target = this.el.tripsList.querySelector(`[data-trip-year="${b.dataset.jumpYear}"]`);
+            target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          });
+        });
+      } else {
+        this.el.sidebarJumpStrip.classList.add('hidden');
+      }
+    }
+
+    if (sortedTrips.length === 0) {
       this.el.tripsList.innerHTML = `<div class="trip-card" style="text-align:center;color:#94a3b8;padding:24px 12px;">暂无行程专辑</div>`;
     } else {
-      this.el.tripsList.innerHTML = this.trips
+      let lastYearHead = '';
+      this.el.tripsList.innerHTML = sortedTrips
         .map((trip) => {
           const stops = this.footprints.filter((f) => f.tripId === trip.id);
           const tripLegs = full.legs.filter((l) => l.tripId === trip.id);
           const tripKm = tripLegs.reduce((s, l) => s + l.distanceKm, 0);
           const isFocused = this.activeLocalTripId === trip.id;
+          const yearStr = (trip.startDate || '').slice(0, 4) || '未定年份';
+          const showYearHeader = (prefs.trips === 'start_desc' || prefs.trips === 'start_asc') && yearStr !== lastYearHead;
+          if (showYearHeader) lastYearHead = yearStr;
 
-          // 行程卡片内直接渲染每一程（支持直接点击编辑单段移动）
+          const dateSpanText = trip.endDate && trip.endDate !== trip.startDate
+            ? `${trip.startDate} ~ ${trip.endDate}`
+            : trip.startDate || '待定日期';
+
           const legsHtml = stops.length
             ? `<div class="trip-leg-list">
                 ${stops
@@ -1238,11 +1363,12 @@ export class AppUI {
             : '';
 
           return `
+            ${showYearHeader ? `<div class="az-group-header" data-trip-year="${escapeHtml(yearStr)}">${escapeHtml(yearStr)}</div>` : ''}
             <div class="trip-card ${isFocused ? 'active' : ''}" data-trip-id="${escapeHtml(trip.id)}">
               <div class="trip-card-head">
                 <div>
                   <div class="trip-card-title">${escapeHtml(trip.title)}</div>
-                  <div class="trip-card-date">${escapeHtml(trip.startDate || '')} · ${stops.length} 站 · ${tripKm.toLocaleString()} km</div>
+                  <div class="trip-card-date">${escapeHtml(dateSpanText)} · ${stops.length} 站 · ${tripKm.toLocaleString()} km</div>
                 </div>
                 <div class="trip-card-tools">
                   <button type="button" class="btn-icon-mini btn-edit-trip" data-trip-id="${escapeHtml(trip.id)}" title="编辑或删除">${ICONS.edit(12)}</button>
@@ -1252,8 +1378,8 @@ export class AppUI {
               ${trip.subtitle ? `<div class="trip-card-sub">${escapeHtml(trip.subtitle)}</div>` : ''}
               ${legsHtml}
               <div class="trip-card-actions">
-                <button class="btn-cyber-primary btn-sm full-w btn-focus-trip" data-trip-id="${escapeHtml(trip.id)}">局部放大演播</button>
-                <button class="btn-cyber-ghost btn-sm btn-add-trip-stop" data-trip-id="${escapeHtml(trip.id)}">+ 加一站</button>
+                <button class="btn-trip-lite btn-trip-play btn-focus-trip" data-trip-id="${escapeHtml(trip.id)}">${ICONS.play(12)}<span>演播行程</span></button>
+                <button class="btn-trip-lite btn-trip-add btn-add-trip-stop" data-trip-id="${escapeHtml(trip.id)}">＋ 添加站点</button>
               </div>
             </div>
           `;
@@ -1297,16 +1423,43 @@ export class AppUI {
       });
     }
 
-    // 「此岸」栏：按标准化城市名聚合显示（重复地名仅出现一次并显示造访次数）
-    if (aggThisShores.length === 0) {
+    // 2. 「此岸」栏：默认拼音首字母 A–Z 分组与快跳索引
+    const thisSortMode = prefs.this || 'pinyin_asc';
+    const sortedThis = sortThisShoresList(aggThisShores, thisSortMode);
+
+    if (this.activeTab === 'this' && this.el.sidebarJumpStrip) {
+      if (thisSortMode === 'pinyin_asc' && sortedThis.length > 0) {
+        const initials = Array.from(new Set(sortedThis.map((a) => getCityInitial(a.displayCity))));
+        this.el.sidebarJumpStrip.classList.remove('hidden');
+        this.el.sidebarJumpStrip.innerHTML = initials
+          .map((ch) => `<button type="button" class="jump-pill-btn" data-jump-az="${ch}">${ch}</button>`)
+          .join('');
+        this.el.sidebarJumpStrip.querySelectorAll('[data-jump-az]').forEach((b) => {
+          b.addEventListener('click', () => {
+            const target = this.el.stopsList.querySelector(`[data-az-group="${b.dataset.jumpAz}"]`);
+            target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          });
+        });
+      } else {
+        this.el.sidebarJumpStrip.classList.add('hidden');
+      }
+    }
+
+    if (sortedThis.length === 0) {
       this.el.stopsList.innerHTML = `<div class="trip-card" style="text-align:center;color:#94a3b8;padding:24px 12px;">此岸尚待点亮</div>`;
     } else {
-      this.el.stopsList.innerHTML = aggThisShores
+      let lastAz = '';
+      this.el.stopsList.innerHTML = sortedThis
         .map((agg) => {
           const fp = agg.latest;
           const isSelected = agg.visits.some((v) => v.id === this.selectedFootprintId);
           const visitsBadge = agg.totalVisits > 1 ? ` · ${agg.totalVisits} 次` : '';
+          const az = getCityInitial(agg.displayCity);
+          const showAzHeader = thisSortMode === 'pinyin_asc' && az !== lastAz;
+          if (showAzHeader) lastAz = az;
+
           return `
+            ${showAzHeader ? `<div class="az-group-header" data-az-group="${az}">${az}</div>` : ''}
             <div class="stop-item-card ${isSelected ? 'active' : ''}" data-fp-id="${escapeHtml(fp.id)}">
               <div class="stop-item-left">
                 <div class="stop-mode-badge">${getTransportSvg(fp.transportMode, 14)}</div>
@@ -1329,11 +1482,16 @@ export class AppUI {
       });
     }
 
-    // 「彼岸」栏
-    if (beyondShores.length === 0) {
+    // 3. 「彼岸」栏：支持排序与星标置顶
+    if (this.activeTab === 'beyond' && this.el.sidebarJumpStrip) {
+      this.el.sidebarJumpStrip.classList.add('hidden');
+    }
+    const sortedBeyond = sortBeyondShoresList(beyondShores, prefs.beyond || 'added_desc');
+
+    if (sortedBeyond.length === 0) {
       this.el.beyondList.innerHTML = `<div class="trip-card" style="text-align:center;color:#7dd3fc;padding:24px 12px;">点击上方「彼岸」邂逅远方灯塔</div>`;
     } else {
-      this.el.beyondList.innerHTML = beyondShores
+      this.el.beyondList.innerHTML = sortedBeyond
         .map((fp) => {
           const isSelected = fp.id === this.selectedFootprintId;
           return `
@@ -1345,11 +1503,27 @@ export class AppUI {
                   <div class="stop-meta">${escapeHtml(fp.date || '')} ${fp.originCity ? `· 自 ${escapeHtml(fp.originCity)}` : ''}</div>
                 </div>
               </div>
-              <span style="color:var(--text-muted);font-size:12px;">›</span>
+              <div style="display:flex;align-items:center;gap:4px;">
+                <button type="button" class="btn-pin-beyond ${fp.pinned ? 'pinned' : ''}" data-pin-fp="${escapeHtml(fp.id)}" title="${fp.pinned ? '取消置顶' : '置顶向往地'}">${fp.pinned ? '★' : '☆'}</button>
+                <span style="color:var(--text-muted);font-size:12px;">›</span>
+              </div>
             </div>
           `;
         })
         .join('');
+
+      this.el.beyondList.querySelectorAll('.btn-pin-beyond').forEach((btn) => {
+        btn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          const target = this.footprints.find((f) => f.id === btn.dataset.pinFp);
+          if (!target) return;
+          const updated = await saveFootprint({ ...target, pinned: !target.pinned });
+          const idx = this.footprints.findIndex((f) => f.id === updated.id);
+          if (idx >= 0) this.footprints[idx] = updated;
+          this._renderSidebarLists();
+          this.showToast(updated.pinned ? `已置顶彼岸「${updated.city}」` : `已取消置顶「${updated.city}」`, 1800);
+        });
+      });
 
       this.el.beyondList.querySelectorAll('.stop-item-card').forEach((card) => {
         card.addEventListener('click', () => {
@@ -1373,7 +1547,7 @@ export class AppUI {
     const currentYear = new Date().getFullYear();
 
     const html = [
-      `<button class="tm-year-btn ${this.timelineCutoffYear === null ? 'active' : ''}" data-year=""><span class="tm-node-dot"></span><span>全部时光</span></button>`,
+      `<button class="tm-year-btn ${this.timelineCutoffYear === null ? 'active' : ''}" data-year=""><span class="tm-node-dot"></span><span>航迹</span></button>`,
       ...years.map((y) => {
         const isFuture = y > currentYear;
         const active = this.timelineCutoffYear === y ? 'active' : '';
@@ -1382,7 +1556,7 @@ export class AppUI {
     ].join('');
 
     if (this.el.activeYearDisplay) {
-      this.el.activeYearDisplay.textContent = this.timelineCutoffYear ? `${this.timelineCutoffYear}` : '全部时光';
+      this.el.activeYearDisplay.textContent = this.timelineCutoffYear ? `${this.timelineCutoffYear}` : '航迹';
     }
 
     this.el.timeMachineYears.innerHTML = html;
@@ -1516,6 +1690,18 @@ export class AppUI {
         }
 
         ${
+          leg
+            ? `<div class="journey-geo-entry">
+                <div style="display:flex;align-items:center;justify-content:space-between;">
+                  <span style="font-size:11.5px;color:var(--text-muted);">${escapeHtml(leg.fromCity)} → ${escapeHtml(leg.toCity)}</span>
+                  <button type="button" id="btn-toggle-journey-geo" class="btn-plain-text accent-champagne">沿途地理 ▾</button>
+                </div>
+                <div id="journey-geo-panel" class="journey-geo-panel hidden"></div>
+              </div>`
+            : ''
+        }
+
+        ${
           fp.song || fp.ambientSound
             ? `<div class="mag-song-bar">
                 <div style="display:flex;align-items:center;gap:7px;">
@@ -1580,6 +1766,50 @@ export class AppUI {
       btnFocusTrip.addEventListener('click', () => this.enterLocalTripStage(trip.id, true));
     }
 
+    const btnJourneyGeo = document.getElementById('btn-toggle-journey-geo');
+    const panelJourneyGeo = document.getElementById('journey-geo-panel');
+    if (btnJourneyGeo && panelJourneyGeo && leg) {
+      btnJourneyGeo.addEventListener('click', async () => {
+        const isHidden = panelJourneyGeo.classList.contains('hidden');
+        if (!isHidden) {
+          panelJourneyGeo.classList.add('hidden');
+          btnJourneyGeo.textContent = '沿途地理 ▾';
+          return;
+        }
+        panelJourneyGeo.classList.remove('hidden');
+        btnJourneyGeo.textContent = '沿途地理 ▴';
+        if (!panelJourneyGeo.dataset.loaded) {
+          const { analyzeJourneyGeography } = await import('../utils/journeyGeography.js');
+          const res = analyzeJourneyGeography({ footprint: fp, leg });
+          panelJourneyGeo.dataset.loaded = '1';
+          if (!res) {
+            panelJourneyGeo.innerHTML = `<div class="jg-note">缺少起点/终点有效坐标，无法展开沿途地理。</div>`;
+          } else {
+            const sr = res.solarReport;
+            const landmarksHtml = res.passedLandmarks.length
+              ? res.passedLandmarks.map((l) => `<span class="jg-chip">${escapeHtml(l.name)}</span>`).join('')
+              : '<span class="jg-note">无大洲显著山地/海域交叉记录</span>';
+            const solarHtml = sr.hasTimeData
+              ? `
+                <div class="jg-row"><span>行程光照分布</span><strong>白昼 ${sr.dayPct}% · 暮光 ${sr.twilightPct}% · 黑夜 ${sr.nightPct}%</strong></div>
+                <div class="jg-row"><span>起降太阳高度</span><strong>${sr.depSunElev}° → ${sr.arrSunElev}°（俯角阈 ${sr.horizonThresholdDeg}°）</strong></div>
+                <div class="jg-row"><span>高空日出 / 日落</span><strong>${sr.events.length ? sr.events.map((e) => `${e.type} ${e.depLocal}`).join(' · ') : '途中未跨越晨昏线'}</strong></div>
+              `
+              : `<div class="jg-note">${escapeHtml(sr.note)}</div>`;
+            panelJourneyGeo.innerHTML = `
+              <div class="jg-essay">${escapeHtml(res.essay)}</div>
+              <div class="jg-meta">
+                <div class="jg-row"><span>轨迹性质</span><strong>${escapeHtml(res.trackLabel)}</strong></div>
+                <div class="jg-row"><span>时区跨度</span><strong>${escapeHtml(res.tzDiffText)}</strong></div>
+                ${solarHtml}
+              </div>
+              <div class="jg-landmarks">${landmarksHtml}</div>
+            `;
+          }
+        }
+      });
+    }
+
     const btnAmbient = document.getElementById('btn-toggle-ambient');
     if (btnAmbient && fp.ambientSound) {
       btnAmbient.addEventListener('click', () => {
@@ -1621,6 +1851,13 @@ export class AppUI {
       if (!confirm(`确定要移除「${fp.city}」的馆藏记忆吗？`)) return;
       await removeFootprint(fp.id);
       this.footprints = this.footprints.filter((item) => item.id !== fp.id);
+      if (fp.tripId) {
+        const updatedTrip = await recalculateTripDates(fp.tripId, false);
+        if (updatedTrip) {
+          const tIdx = this.trips.findIndex((t) => t.id === updatedTrip.id);
+          if (tIdx >= 0) this.trips[tIdx] = updatedTrip;
+        }
+      }
       this.selectedFootprintId = null;
       this.el.rightDrawer.classList.add('hidden');
       ambientSound.stop();
@@ -1679,7 +1916,7 @@ export class AppUI {
 
     this.isWanderMode = true;
     document.body.classList.add('immersive-mode');
-    this.el.btnExitImmersive.classList.add('hidden');
+    this.el.immersiveDock?.classList.add('hidden');
     this.el.wanderCard.classList.remove('hidden');
     this.wanderToAnotherMemory();
   }
@@ -1755,6 +1992,10 @@ export class AppUI {
     }
 
     this.el.formDate.value = prefill.date || new Date().toISOString().slice(0, 10);
+    if (this.el.formArrivalDate) this.el.formArrivalDate.value = prefill.arrivalDate || '';
+    if (this.el.formDepTime) this.el.formDepTime.value = prefill.departureTime || '';
+    if (this.el.formArrTime) this.el.formArrTime.value = prefill.arrivalTime || '';
+    this.el.dupRouteBanner?.classList.add('hidden');
     this.el.formVisitCount.value = prefill.visitCount || 1;
     this.el.formAmbientSound.value = prefill.ambientSound || '';
     this.el.formSong.value = prefill.song || '';
@@ -1868,6 +2109,11 @@ export class AppUI {
       originLng: Number.isNaN(originLng) ? null : originLng,
       transportNote: this.el.formTransportNote.value.trim(),
       date: this.el.formDate.value,
+      arrivalDate: this.el.formArrivalDate?.value || '',
+      departureTime: this.el.formDepTime?.value || '',
+      arrivalTime: this.el.formArrTime?.value || '',
+      pinned: Boolean(prevRecord?.pinned),
+      createdAt: prevRecord?.createdAt || Date.now(),
       visitCount: Math.max(1, parseInt(this.el.formVisitCount.value, 10) || 1),
       ambientSound: this.el.formAmbientSound.value,
       song: this.el.formSong.value.trim(),
@@ -1878,27 +2124,58 @@ export class AppUI {
       photos: [...this.formPhotos],
     };
 
-    const saved = await saveFootprint(record);
-    const idx = this.footprints.findIndex((f) => f.id === saved.id);
-    if (idx >= 0) this.footprints[idx] = saved;
-    else this.footprints.push(saved);
-
-    this.footprints.sort((a, b) => {
-      const da = a.date || '';
-      const db = b.date || '';
-      if (da !== db) return da.localeCompare(db);
-      return (a.order || 0) - (b.order || 0);
+    // 同日期、同起点、同终点的同向重复路线检测（编辑时排除当前记录）
+    const dup = findDuplicateRouteFootprint(this.footprints, {
+      date: record.date,
+      originCity: record.originCity,
+      city: record.city,
+      excludeId: existingId,
     });
+    if (dup && this.el.dupRouteBanner) {
+      this.el.dupRouteMsg.textContent = `已存在 ${dup.date} 「${dup.originCity} → ${dup.city}」同向记录，默认不允许重复录入。`;
+      this.el.dupRouteBanner.classList.remove('hidden');
+      this.el.btnDupEditExisting.onclick = () => {
+        this.el.dupRouteBanner.classList.add('hidden');
+        this.openFootprintForm(dup);
+      };
+      this.showToast('检测到同日同向重复路线，请核对或编辑已有记录', 2400);
+      return;
+    }
 
-    this.refreshAll();
-    this.flashSavedStatus();
-    this.globe.markersAndArcs.triggerArrivalBurst(
-      saved.lat,
-      saved.lng,
-      isBeyond ? '#7dd3fc' : '#fef3c7'
-    );
-    this.focusAndOpenFootprint(saved.id, true);
-    this.showToast(isBeyond ? `已收录彼岸「${saved.city}」` : `已点亮此岸「${saved.city}」`);
+    try {
+      const saved = await saveFootprint(record);
+      const idx = this.footprints.findIndex((f) => f.id === saved.id);
+      if (idx >= 0) this.footprints[idx] = saved;
+      else this.footprints.push(saved);
+
+      this.footprints.sort((a, b) => {
+        const da = a.date || '';
+        const db = b.date || '';
+        if (da !== db) return da.localeCompare(db);
+        return (a.order || 0) - (b.order || 0);
+      });
+
+      if (saved.tripId) {
+        const updatedTrip = await recalculateTripDates(saved.tripId, false);
+        if (updatedTrip) {
+          const tIdx = this.trips.findIndex((t) => t.id === updatedTrip.id);
+          if (tIdx >= 0) this.trips[tIdx] = updatedTrip;
+        }
+      }
+
+      this.refreshAll();
+      this.flashSavedStatus();
+      this.globe.markersAndArcs.triggerArrivalBurst(
+        saved.lat,
+        saved.lng,
+        isBeyond ? '#91C5DB' : '#D8BD88'
+      );
+      this.focusAndOpenFootprint(saved.id, true);
+      this.showToast(isBeyond ? `已收入彼岸灯塔「${saved.city}」` : `已收入此岸馆藏「${saved.city}」`, 2000);
+    } catch (err) {
+      console.error('[SaveFootprintError]', err);
+      this.showToast(`保存失败：${err.message || '本地存储写入异常'}（已保留表单内容）`, 3500);
+    }
   }
 
   enterLocalTripStage(tripId, autoStartPlay = true) {
@@ -1989,6 +2266,7 @@ export class AppUI {
     this.playback.pauseTimer = initialDelay;
     this.el.btnLocalPlay.textContent = '暂停';
     this.el.btnTourSpeed.classList.remove('hidden');
+    this.globe.setFollowEnabled(this.el.chkLocalFollow?.checked ?? true);
     this.globe.markersAndArcs.setPlaybackRouteProgress(this.playback.legIds, this.playback.currentIndex, this.playback.legProgress);
     this._renderLocalStageBanner(this.activeLocalTripId);
   }
@@ -2030,7 +2308,23 @@ export class AppUI {
     this.globe.markersAndArcs.clearPlaybackProgress();
   }
 
-  handleFrameUpdate({ carrier, labels, delta }) {
+  handleFrameUpdate({ carrier, labels, delta, camDist = 255 }) {
+    // 远景宇宙彩蛋过渡（超过 480 淡出常规界面，最远 > 2100 停留后浮现 Pale Blue Dot 诗句）
+    const isFarHud = !this.activeLocalTripId && camDist > 480;
+    if (this._lastFarHud !== isFarHud) {
+      this._lastFarHud = isFarHud;
+      document.body.classList.toggle('far-cosmos-hud', isFarHud);
+    }
+    if (!this.activeLocalTripId && camDist > 2100) {
+      this._farDwellSec = (this._farDwellSec || 0) + delta;
+      if (this._farDwellSec > 1.5) {
+        this.el.paleBlueDotQuote?.classList.remove('hidden');
+      }
+    } else {
+      this._farDwellSec = 0;
+      this.el.paleBlueDotQuote?.classList.add('hidden');
+    }
+
     if (this.playback.active) {
       if (this.playback.type === 'local') {
         if (this.playback.pauseTimer > 0) {
@@ -2105,25 +2399,31 @@ export class AppUI {
 
     if (carrier && this.playback.active && this.playback.type === 'local') {
       this.el.floatingCarrier.classList.remove('hidden');
-      this.el.floatingCarrier.style.left = `${carrier.x.toFixed(1)}px`;
-      this.el.floatingCarrier.style.top = `${carrier.y.toFixed(1)}px`;
-      this.el.carrierIcon.innerHTML = getTransportSvg(this.playback.legs[this.playback.currentIndex]?.mode || 'flight', 15);
+      this.el.floatingCarrier.style.transform = `translate3d(${carrier.x.toFixed(1)}px, ${carrier.y.toFixed(1)}px, 0) translate(-50%, -128%)`;
+
+      const activeMode = this.playback.legs[this.playback.currentIndex]?.mode || 'flight';
+      if (this._lastCarrierMode !== activeMode) {
+        this._lastCarrierMode = activeMode;
+        this.el.carrierIcon.innerHTML = getTransportSvg(activeMode, 15);
+      }
       const routeTitle = `${carrier.fromCity} → ${carrier.toCity}`;
-      this.el.carrierRoute.textContent = routeTitle;
+      if (this._lastCarrierRoute !== routeTitle) {
+        this._lastCarrierRoute = routeTitle;
+        this.el.carrierRoute.textContent = routeTitle;
+        if (this.el.cinemaSubMain) this.el.cinemaSubMain.textContent = routeTitle;
+      }
       const notePrefix = carrier.transportNote ? `${carrier.transportNote} · ` : `${carrier.modeLabel} · `;
       const routeMeta = `${notePrefix}${carrier.currentKm.toLocaleString()} / ${carrier.totalKm.toLocaleString()} km`;
-      this.el.carrierMeta.textContent = routeMeta;
+      if (this._lastCarrierMeta !== routeMeta) {
+        this._lastCarrierMeta = routeMeta;
+        this.el.carrierMeta.textContent = routeMeta;
+        if (this.el.cinemaSubMeta) this.el.cinemaSubMeta.textContent = routeMeta;
+      }
 
       if (this.el.cinemaSubtitleBar) {
         this.el.cinemaSubtitleBar.classList.remove('hidden');
-        this.el.cinemaSubMain.textContent = routeTitle;
-        this.el.cinemaSubMeta.textContent = routeMeta;
       }
       videoRecorder.setSubtitle(routeTitle, routeMeta);
-
-      if (this.el.chkLocalFollow.checked) {
-        this.globe.followWorldPointSoftly(carrier.worldPos, delta);
-      }
     } else {
       this.el.floatingCarrier.classList.add('hidden');
     }
@@ -2196,6 +2496,11 @@ export class AppUI {
     this.el.editTripSub.value = trip.subtitle || '';
     this.el.editTripStart.value = trip.startDate || '';
     this.el.editTripEnd.value = trip.endDate || '';
+    if (this.el.tripDateModeNote) {
+      this.el.tripDateModeNote.textContent = trip.manualDateLocked
+        ? '当前为手动设置日期（不随站点自动覆盖）'
+        : '根据行程内站点自动推算';
+    }
     this.el.tripModal.classList.remove('hidden');
   }
 
@@ -2224,8 +2529,8 @@ export class AppUI {
   }
 
   handleGlobeBackgroundClick() {
-    if (this.isPureEarthMode) {
-      this.el.pureEarthBar?.classList.toggle('hidden');
+    if (this.isImmersive) {
+      this.el.immersiveDock?.classList.toggle('hidden');
       return;
     }
     if (!this.el.rightDrawer.classList.contains('hidden') && !this.el.drawerViewMode.classList.contains('hidden')) {
@@ -2238,11 +2543,11 @@ export class AppUI {
   flashSavedStatus() {
     if (!this.el.saveStatusPill) return;
     this.el.saveStatusPill.classList.add('saving');
-    this.el.saveStatusText.textContent = '已同步';
+    if (this.el.saveStatusText) this.el.saveStatusText.textContent = '已同步';
     clearTimeout(this._saveFlashTimer);
     this._saveFlashTimer = setTimeout(() => {
       this.el.saveStatusPill.classList.remove('saving');
-      this.el.saveStatusText.textContent = '已存档';
+      if (this.el.saveStatusText) this.el.saveStatusText.textContent = '已存档';
     }, 1600);
   }
 
@@ -2307,7 +2612,7 @@ export class AppUI {
       .join('');
   }
 
-  showToast(message) {
+  showToast(message, durationMs = 2400) {
     const div = document.createElement('div');
     div.className = 'toast-msg';
     div.textContent = message;
@@ -2316,6 +2621,6 @@ export class AppUI {
       div.style.opacity = '0';
       div.style.transition = 'opacity 0.3s';
       setTimeout(() => div.remove(), 320);
-    }, 2800);
+    }, durationMs);
   }
 }
