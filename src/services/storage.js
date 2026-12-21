@@ -95,6 +95,11 @@ function normalizeFootprint(fp, mediaMap) {
     ...fp,
     status,
     shoreType,
+    arrivalDate: fp.arrivalDate || '',
+    departureTime: fp.departureTime || '',
+    arrivalTime: fp.arrivalTime || '',
+    pinned: Boolean(fp.pinned),
+    createdAt: fp.createdAt || fp.updatedAt || Date.now(),
     visitCount: Math.max(1, Number(fp.visitCount) || 1),
     wishCreatedAt: fp.wishCreatedAt || fp.date || new Date().toISOString().slice(0, 10),
     wishNote: fp.wishNote || (shoreType === 'beyond' ? fp.notes || '' : ''),
@@ -137,6 +142,7 @@ async function persistFootprintWithMediaSplit(fp) {
     photoIds,
     // 在 IndexedDB 主记录中不重复冗余存储大图 DataURL，真正实现图数分离
     photos: [],
+    createdAt: fp.createdAt || Date.now(),
     updatedAt: Date.now(),
   };
 
@@ -209,14 +215,81 @@ export async function saveSettings(settings) {
   await putToStore('meta', { key: 'settings', value: settings, updatedAt: Date.now() });
 }
 
+/**
+ * 检测同日期、同起点、同终点的同向重复路线（允许往返与不同中转，编辑时排除自身）
+ */
+export function findDuplicateRouteFootprint(footprints, { date, originCity, city, excludeId = '' }) {
+  const normOrigin = normalizeCityName(originCity || '');
+  const normCity = normalizeCityName(city || '');
+  const targetDate = (date || '').trim();
+  if (!normOrigin || !normCity || !targetDate) return null;
+
+  return (
+    footprints.find((f) => {
+      if (excludeId && f.id === excludeId) return false;
+      const fOrigin = normalizeCityName(f.originCity || '');
+      const fCity = normalizeCityName(f.city || '');
+      return (f.date || '').trim() === targetDate && fOrigin === normOrigin && fCity === normCity;
+    }) || null
+  );
+}
+
+/**
+ * 自动计算行程开始与结束日期（跨日/跨年份支持；尊重手动日期锁定）
+ */
+export async function recalculateTripDates(tripId, forceAuto = false) {
+  if (!tripId) return null;
+  const trips = await getAllFromStore('trips');
+  const trip = trips.find((t) => t.id === tripId);
+  if (!trip) return null;
+  if (!forceAuto && trip.manualDateLocked) return trip;
+
+  const fps = (await getAllFromStore('footprints')).filter((f) => f.tripId === tripId);
+  if (fps.length === 0) {
+    if (forceAuto && trip.manualDateLocked) {
+      const unlocked = { ...trip, manualDateLocked: false, updatedAt: Date.now() };
+      await putToStore('trips', unlocked);
+      return unlocked;
+    }
+    return trip;
+  }
+
+  let minStart = '';
+  let maxEnd = '';
+  for (const f of fps) {
+    const dep = (f.date || '').trim();
+    const arr = (f.arrivalDate || f.date || '').trim();
+    if (dep && (!minStart || dep < minStart)) minStart = dep;
+    if (arr && (!maxEnd || arr > maxEnd)) maxEnd = arr;
+  }
+
+  const nextTrip = {
+    ...trip,
+    startDate: minStart || trip.startDate || '',
+    endDate: maxEnd || minStart || trip.endDate || '',
+    manualDateLocked: forceAuto ? false : Boolean(trip.manualDateLocked),
+    updatedAt: Date.now(),
+  };
+  await putToStore('trips', nextTrip);
+  return nextTrip;
+}
+
 export async function saveFootprint(fp) {
   const saved = await persistFootprintWithMediaSplit(fp);
+  if (saved.tripId) {
+    await recalculateTripDates(saved.tripId, false);
+  }
   await scheduleAutoSnapshot('更新足迹');
   return saved;
 }
 
 export async function removeFootprint(id) {
+  const fps = await getAllFromStore('footprints');
+  const existing = fps.find((f) => f.id === id);
   await deleteFromStore('footprints', id);
+  if (existing?.tripId) {
+    await recalculateTripDates(existing.tripId, false);
+  }
   await scheduleAutoSnapshot('移除足迹');
 }
 
