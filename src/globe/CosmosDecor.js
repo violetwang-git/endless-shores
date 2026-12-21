@@ -21,6 +21,14 @@ export class CosmosDecor {
     this.shootingStars = [];
     this.nextMeteorTimer = 2.0;
 
+    // 远景彩蛋（A Pale Blue Dot）按需延迟初始化资源
+    this.galaxyMesh = null;
+    this.galaxyMat = null;
+    this.moonGroup = null;
+    this.moonMesh = null;
+    this.moonUniforms = null;
+    this.moonOrbitRing = null;
+
     this._buildStarfield();
     this._buildMilkyWayDust();
     this._buildSunCorona();
@@ -95,31 +103,31 @@ export class CosmosDecor {
       return new THREE.Points(geom, mat);
     };
 
-    this.innerStars = createLayer(2200, 520, 980, 1.5);
-    this.outerStars = createLayer(900, 980, 1750, 2.8);
-    this.brightStars = createLayer(140, 650, 1400, 4.2);
+    this.innerStars = createLayer(2000, 3600, 5200, 2.2);
+    this.outerStars = createLayer(850, 5200, 7400, 3.6);
+    this.brightStars = createLayer(120, 4200, 6600, 5.2);
     this.starsGroup.add(this.innerStars, this.outerStars, this.brightStars);
   }
 
   _buildMilkyWayDust() {
-    // 倾斜 34° 的深空银河微尘带，营造宇宙纪录片纵深感
-    const count = 1800;
+    // 低亮度、低饱和度的真实风格银道微尘（远景时半径足够包裹相机）
+    const count = 1400;
     const positions = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
-    const c1 = new THREE.Color('#38bdf8');
-    const c2 = new THREE.Color('#a78bfa');
-    const c3 = new THREE.Color('#fef3c7');
+    const c1 = new THREE.Color('#8eaac7');
+    const c2 = new THREE.Color('#b6b2c7');
+    const c3 = new THREE.Color('#d8cfbe');
 
     for (let i = 0; i < count; i++) {
       const angle = Math.random() * Math.PI * 2;
-      const r = 780 + Math.random() * 580;
-      const spreadY = (Math.random() - 0.5) * 140 * (0.4 + Math.random());
+      const r = 4600 + Math.random() * 1800;
+      const spreadY = (Math.random() - 0.5) * 620 * (0.4 + Math.random());
       positions[i * 3] = Math.cos(angle) * r;
       positions[i * 3 + 1] = spreadY;
       positions[i * 3 + 2] = Math.sin(angle) * r;
 
       const mixCol = i % 3 === 0 ? c1 : i % 3 === 1 ? c2 : c3;
-      const b = 0.25 + Math.random() * 0.45;
+      const b = 0.20 + Math.random() * 0.30;
       colors[i * 3] = mixCol.r * b;
       colors[i * 3 + 1] = mixCol.g * b;
       colors[i * 3 + 2] = mixCol.b * b;
@@ -129,10 +137,10 @@ export class CosmosDecor {
     geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     const mat = new THREE.PointsMaterial({
-      size: 2.6,
+      size: 6.0,
       vertexColors: true,
       transparent: true,
-      opacity: 0.48,
+      opacity: 0.36,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
@@ -140,6 +148,143 @@ export class CosmosDecor {
     this.milkyWay.rotation.z = THREE.MathUtils.degToRad(34);
     this.milkyWay.rotation.x = THREE.MathUtils.degToRad(18);
     this.starsGroup.add(this.milkyWay);
+  }
+
+  /**
+   * 仅在进入远景第三阶段 (> 600) 时按需生成低饱和真实感银河背景天球
+   */
+  _ensureDeepGalaxy() {
+    if (this.galaxyMesh) return;
+    const geom = new THREE.SphereGeometry(7800, 40, 24);
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#020408';
+    ctx.fillRect(0, 0, 512, 256);
+
+    // 柔和倾斜低饱和银心微光带（严禁浓重彩色星云）
+    const grad = ctx.createLinearGradient(0, 72, 0, 184);
+    grad.addColorStop(0.0, 'rgba(10, 16, 28, 0)');
+    grad.addColorStop(0.35, 'rgba(72, 86, 114, 0.22)');
+    grad.addColorStop(0.5, 'rgba(128, 134, 152, 0.32)');
+    grad.addColorStop(0.65, 'rgba(68, 82, 110, 0.20)');
+    grad.addColorStop(1.0, 'rgba(10, 16, 28, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 68, 512, 120);
+
+    // 细微尘埃星云斑驳
+    for (let i = 0; i < 650; i++) {
+      const x = Math.random() * 512;
+      const y = 96 + (Math.random() - 0.5) * 64;
+      const alpha = 0.04 + Math.random() * 0.14;
+      ctx.fillStyle = `rgba(210, 218, 232, ${alpha.toFixed(2)})`;
+      ctx.fillRect(x, y, 1.5, 1.5);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    this.galaxyMat = new THREE.MeshBasicMaterial({
+      map: tex,
+      side: THREE.BackSide,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    });
+    this.galaxyMesh = new THREE.Mesh(geom, this.galaxyMat);
+    this.galaxyMesh.rotation.z = THREE.MathUtils.degToRad(34);
+    this.galaxyMesh.rotation.x = THREE.MathUtils.degToRad(18);
+    this.galaxyMesh.visible = false;
+    this.scene.add(this.galaxyMesh);
+  }
+
+  /**
+   * 仅在接近远景第四阶段 (> 1050) 时按需实例化月球（含程序化月海纹理与月相照明）
+   */
+  _ensureMoon() {
+    if (this.moonGroup) return;
+    this.moonGroup = new THREE.Group();
+    const geom = new THREE.SphereGeometry(14.5, 36, 28); // 展示比例尺寸，真实月径约为地球 0.27 倍
+    this.moonUniforms = {
+      uSunDir: { value: new THREE.Vector3(1, 0.2, 0.6).normalize() },
+      uOpacity: { value: 0.0 },
+    };
+    const mat = new THREE.ShaderMaterial({
+      uniforms: this.moonUniforms,
+      vertexShader: `
+        varying vec3 vNormal;
+        varying vec3 vPos;
+        void main() {
+          vPos = position;
+          vNormal = normalize(mat3(modelMatrix) * normal);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uSunDir;
+        uniform float uOpacity;
+        varying vec3 vNormal;
+        varying vec3 vPos;
+        void main() {
+          vec3 N = normalize(vNormal);
+          float maria = 0.5 + 0.5 * sin(vPos.x * 0.24) * cos(vPos.y * 0.28 + vPos.z * 0.19);
+          vec3 albedo = mix(vec3(0.46, 0.47, 0.50), vec3(0.76, 0.77, 0.79), smoothstep(0.25, 0.78, maria));
+          float diff = max(dot(N, normalize(uSunDir)), 0.0);
+          vec3 col = albedo * (0.04 + 0.96 * diff);
+          gl_FragColor = vec4(col, uOpacity);
+        }
+      `,
+      transparent: true,
+    });
+    this.moonMesh = new THREE.Mesh(geom, mat);
+
+    // 极细月道虚线（展示比例：340 半径）
+    const orbitPts = [];
+    for (let i = 0; i <= 128; i++) {
+      const a = (i / 128) * Math.PI * 2;
+      orbitPts.push(new THREE.Vector3(Math.cos(a) * 340, 0, Math.sin(a) * 340));
+    }
+    const orbitGeom = new THREE.BufferGeometry().setFromPoints(orbitPts);
+    this.moonOrbitMat = new THREE.LineBasicMaterial({
+      color: 0x969ea9,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    });
+    this.moonOrbitRing = new THREE.Line(orbitGeom, this.moonOrbitMat);
+    this.moonGroup.rotation.z = THREE.MathUtils.degToRad(5.1); // 黄白交角 ~5.1°
+    this.moonGroup.add(this.moonMesh, this.moonOrbitRing);
+    this.moonGroup.visible = false;
+    this.scene.add(this.moonGroup);
+  }
+
+  updateDeepSpaceView(camDist, sunDir, moonState, elapsed) {
+    // 1. 银河随远景第三阶段 (560 -> 1100) 缓慢显现
+    const galaxyTarget = THREE.MathUtils.clamp((camDist - 560) / 520, 0, 1);
+    if (galaxyTarget > 0.02) {
+      this._ensureDeepGalaxy();
+      this.galaxyMesh.visible = true;
+      this.galaxyMat.opacity = galaxyTarget * 0.72;
+    } else if (this.galaxyMesh) {
+      this.galaxyMesh.visible = false;
+    }
+
+    // 2. 月球随远景第四阶段 (1050 -> 1500) 渐现并随真实日期月相绕地公转
+    const moonTarget = THREE.MathUtils.clamp((camDist - 1050) / 450, 0, 1);
+    if (moonTarget > 0.02) {
+      this._ensureMoon();
+      this.moonGroup.visible = true;
+      this.moonUniforms.uSunDir.value.copy(sunDir);
+      this.moonUniforms.uOpacity.value = moonTarget;
+      this.moonOrbitMat.opacity = moonTarget * 0.14;
+
+      // 基于真实太阳方向与当前日期月相角定位月球方位，保障照明与月相一致
+      const sunAzimuth = Math.atan2(sunDir.z, sunDir.x);
+      const angle = sunAzimuth + Math.PI + (moonState?.orbitAngleRad || 0) + elapsed * 0.012;
+      this.moonMesh.position.set(Math.cos(angle) * 340, 0, Math.sin(angle) * 340);
+    } else if (this.moonGroup) {
+      this.moonGroup.visible = false;
+    }
   }
 
   _spawnShootingStar() {
@@ -169,7 +314,7 @@ export class CosmosDecor {
   }
 
   _buildSunCorona() {
-    const tex = this._createRadialGlowTexture('rgba(254, 243, 199, 0.92)', 'rgba(56, 189, 248, 0.22)');
+    const tex = this._createRadialGlowTexture('rgba(254, 232, 185, 0.95)', 'rgba(245, 166, 85, 0.26)');
     const mat = new THREE.SpriteMaterial({
       map: tex,
       transparent: true,
@@ -261,7 +406,7 @@ export class CosmosDecor {
 
   setSunDirection(sunDir) {
     if (this.sunSprite) {
-      this.sunSprite.position.copy(sunDir).multiplyScalar(780);
+      this.sunSprite.position.copy(sunDir).multiplyScalar(4200);
     }
   }
 

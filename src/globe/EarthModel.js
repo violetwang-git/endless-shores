@@ -73,6 +73,7 @@ export class EarthModel {
       uSeasonPhase: { value: -0.5 },
       uCloudShadowStrength: { value: 1.0 },
       uCityLightsOpacity: { value: 1.0 },
+      uZoomDetail: { value: 0.0 },
       uTime: { value: 0 },
     };
 
@@ -344,9 +345,9 @@ export class EarthModel {
       if (this.chinaBordersLine) this.chinaBordersLine.visible = false;
       if (this.visitedBordersLine) this.visitedBordersLine.visible = false;
       this.auroraUniforms.uIntensity.value = 0.0;
-      this.atmosUniforms.uStrength.value = 0.68;
-      this.outerAtmosUniforms.uStrength.value = 0.08;
-      this.cloudMat.opacity = 0.36;
+      this.atmosUniforms.uStrength.value = 0.58;
+      this.outerAtmosUniforms.uStrength.value = 0.04;
+      this.cloudMat.opacity = 0.32;
       if (this.cloudMesh && this.cloudMat.map) this.cloudMesh.visible = this.showClouds;
     } else if (this.edition === 'political') {
       this.targetPhysicalMix = 0.0;
@@ -385,9 +386,9 @@ export class EarthModel {
         this.visitedBordersLine.material.opacity = 0.65;
       }
       this.auroraUniforms.uIntensity.value = 0.54; // 保留极光但避免北极过曝
-      this.atmosUniforms.uStrength.value = 0.82;
-      this.outerAtmosUniforms.uStrength.value = 0.24;
-      this.cloudMat.opacity = 0.30;
+      this.atmosUniforms.uStrength.value = 0.78;
+      this.outerAtmosUniforms.uStrength.value = 0.22;
+      this.cloudMat.opacity = 0.28;
       if (this.cloudMesh && this.cloudMat.map) this.cloudMesh.visible = this.showClouds;
     }
   }
@@ -435,6 +436,7 @@ export class EarthModel {
   update(elapsed, delta, cameraDistanceToSurface, isLocalMode) {
     this.surfaceUniforms.uTime.value = elapsed;
     this.auroraUniforms.uTime.value = elapsed;
+    this.surfaceUniforms.uZoomDetail.value = THREE.MathUtils.clamp((150 - cameraDistanceToSurface) / 110, 0, 1);
 
     this.surfaceUniforms.uPhysicalMix.value +=
       (this.targetPhysicalMix - this.surfaceUniforms.uPhysicalMix.value) * Math.min(1, delta * 5.0);
@@ -443,9 +445,15 @@ export class EarthModel {
 
     if (this.cloudMesh && this.cloudMesh.visible) {
       this.cloudMesh.rotation.y = elapsed * 0.0085;
-      const baseCloud = this.edition === 'physical' ? 0.42 : 0.34;
-      const targetCloud = isLocalMode ? baseCloud * 0.28 : baseCloud;
+      const baseCloud = this.edition === 'physical' ? 0.36 : 0.28;
+      const farAtten = THREE.MathUtils.clamp(1.0 - (cameraDistanceToSurface - 550) / 450, 0.0, 1.0);
+      const targetCloud = (isLocalMode ? baseCloud * 0.28 : baseCloud) * farAtten;
       this.cloudMat.opacity += (targetCloud - this.cloudMat.opacity) * Math.min(1, delta * 4);
+    }
+
+    // 极远视角下逐步弱化高开销城市点阵细分，节省 GPU 算力
+    if (cameraDistanceToSurface > 700) {
+      this.surfaceUniforms.uZoomDetail.value = 0.0;
     }
 
     if (this.chinaBorderMat && this.edition !== 'physical') {

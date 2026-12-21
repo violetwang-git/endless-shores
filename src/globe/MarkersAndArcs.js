@@ -31,6 +31,7 @@ export class MarkersAndArcs {
     this.routeEntries = [];
     this.burstSystems = [];
     this.trailParticles = []; // 演播移动载体星尘拖尾粒子
+    this.glyphTextureCache = new Map(); // 全局仅复用 6 张 64x64 交通泛光贴图
 
     this.focusedTripId = null;
     this.selectedFootprintId = null;
@@ -64,6 +65,9 @@ export class MarkersAndArcs {
       },
       transparent: true,
       depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
       side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
     });
@@ -154,11 +158,129 @@ export class MarkersAndArcs {
     this.markerEntries = [];
   }
 
+  _getTransportGlyphTexture(mode = 'flight') {
+    if (this.glyphTextureCache.has(mode)) return this.glyphTextureCache.get(mode);
+    const size = 64;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const c = size / 2;
+
+    // 柔和径向发光光晕
+    const glow = ctx.createRadialGradient(c, c, 2, c, c, 28);
+    glow.addColorStop(0.0, 'rgba(255, 250, 236, 0.96)');
+    glow.addColorStop(0.32, 'rgba(255, 235, 195, 0.55)');
+    glow.addColorStop(0.68, 'rgba(216, 189, 136, 0.16)');
+    glow.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, size, size);
+
+    // 绘制对应交通方式极简高清图标
+    ctx.save();
+    ctx.translate(c, c);
+    ctx.strokeStyle = '#ffffff';
+    ctx.fillStyle = '#ffffff';
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    if (mode === 'flight') {
+      ctx.beginPath();
+      ctx.moveTo(10, 0);
+      ctx.lineTo(-4, -3.5);
+      ctx.lineTo(-8, -9);
+      ctx.lineTo(-5, 0);
+      ctx.lineTo(-8, 9);
+      ctx.lineTo(-4, 3.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(2, 0);
+      ctx.lineTo(-3, -10.5);
+      ctx.moveTo(2, 0);
+      ctx.lineTo(-3, 10.5);
+      ctx.stroke();
+    } else if (mode === 'train') {
+      ctx.strokeRect(-9, -6, 18, 11);
+      ctx.beginPath();
+      ctx.moveTo(-8, -1);
+      ctx.lineTo(8, -1);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(-4.5, 7, 1.5, 0, Math.PI * 2);
+      ctx.arc(4.5, 7, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (mode === 'car') {
+      ctx.beginPath();
+      ctx.roundRect(-9.5, -2, 19, 6, 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-6, -2);
+      ctx.lineTo(-3, -7);
+      ctx.lineTo(3.5, -7);
+      ctx.lineTo(6.5, -2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(-5, 6, 1.8, 0, Math.PI * 2);
+      ctx.arc(5, 6, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (mode === 'ship') {
+      ctx.beginPath();
+      ctx.moveTo(-9, 1);
+      ctx.lineTo(9, 1);
+      ctx.lineTo(5.5, 6);
+      ctx.lineTo(-5.5, 6);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.strokeRect(-4.5, -4, 8, 5);
+      ctx.beginPath();
+      ctx.moveTo(-1, -4);
+      ctx.lineTo(-1, -8);
+      ctx.stroke();
+    } else if (mode === 'bike') {
+      ctx.beginPath();
+      ctx.arc(-6, 3.5, 3.5, 0, Math.PI * 2);
+      ctx.arc(6, 3.5, 3.5, 0, Math.PI * 2);
+      ctx.moveTo(-6, 3.5);
+      ctx.lineTo(-1, -4);
+      ctx.lineTo(6, 3.5);
+      ctx.moveTo(-1, -4);
+      ctx.lineTo(4.5, -4);
+      ctx.stroke();
+    } else {
+      // walk
+      ctx.beginPath();
+      ctx.arc(0, -6.5, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(0, -4);
+      ctx.lineTo(0, 2);
+      ctx.lineTo(-4.5, 8.5);
+      ctx.moveTo(0, 2);
+      ctx.lineTo(4.5, 8.5);
+      ctx.moveTo(-4, -1.5);
+      ctx.lineTo(4, -1.5);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    this.glyphTextureCache.set(mode, tex);
+    return tex;
+  }
+
   _clearRoutes() {
     for (const r of this.routeEntries) {
       this.routesGroup.remove(r.mesh);
       r.mesh.geometry.dispose();
       r.mesh.material.dispose();
+      if (r.glyphSprite) {
+        this.routesGroup.remove(r.glyphSprite);
+        r.glyphSprite.material.dispose();
+      }
     }
     this.routeEntries = [];
   }
@@ -303,10 +425,10 @@ export class MarkersAndArcs {
     const uniforms = {
       uProgress: { value: 1.0 },
       uTime: { value: 0 },
-      uOpacity: { value: this.isPlainMode ? 0.85 : 0.92 },
+      uOpacity: { value: this.isPlainMode ? 0.78 : 0.78 },
       uPulseFreq: { value: modeCfg.pulseFreq },
       uDashRatio: { value: modeCfg.dashRatio },
-      uHighlight: { value: 1.05 },
+      uHighlight: { value: 0.96 },
       uIsBeyond: { value: leg.isBeyond ? 1.0 : 0.0 },
       uPlainMode: { value: this.isPlainMode ? 1.0 : 0.0 },
       uYearFade: { value: 1.0 },
@@ -317,17 +439,34 @@ export class MarkersAndArcs {
       fragmentShader: ROUTE_TUBE_FRAGMENT,
       uniforms,
       transparent: true,
+      depthTest: true,
       depthWrite: false,
-      blending: this.isPlainMode ? THREE.NormalBlending : THREE.AdditiveBlending,
+      blending: THREE.NormalBlending,
     });
 
     const mesh = new THREE.Mesh(geom, mat);
     this.routesGroup.add(mesh);
 
+    // 轻量泛光交通方式图像 Sprite（替代虚线与闪烁短线）
+    const glyphMat = new THREE.SpriteMaterial({
+      map: this._getTransportGlyphTexture(leg.mode),
+      color: new THREE.Color(leg.isBeyond ? '#91C5DB' : '#F3DFB4'),
+      transparent: true,
+      opacity: 0.92,
+      depthTest: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const glyphSprite = new THREE.Sprite(glyphMat);
+    glyphSprite.scale.setScalar(2.4);
+    this.routesGroup.add(glyphSprite);
+
     this.routeEntries.push({
       id: leg.id,
       leg,
       mesh,
+      glyphSprite,
+      phase: (this.routeEntries.length * 0.29) % 1.0,
       curve,
       uniforms,
     });
@@ -378,9 +517,13 @@ export class MarkersAndArcs {
       const isTargetYear = !targetYear || year === targetYear;
       const inTrip = !hasFocus || r.leg.tripId === this.focusedTripId;
       r.mesh.visible = inTrip;
-      r.uniforms.uOpacity.value = inTrip ? (this.isPlainMode ? 0.85 : 0.95) : 0.0;
-      r.uniforms.uYearFade.value = isTargetYear ? 1.0 : 0.14;
-      r.uniforms.uHighlight.value = hasFocus && inTrip ? 1.25 : 1.05;
+      r.uniforms.uOpacity.value = inTrip ? (this.isPlainMode ? 0.78 : 0.78) : 0.0;
+      r.uniforms.uYearFade.value = isTargetYear ? 1.0 : 0.16;
+      r.uniforms.uHighlight.value = hasFocus && inTrip ? 1.06 : 0.96;
+      if (r.glyphSprite) {
+        r.glyphSprite.visible = inTrip && isTargetYear;
+        r.glyphSprite.material.opacity = isTargetYear ? 0.92 : 0.0;
+      }
       if (!this.activeCarrierState) {
         r.uniforms.uProgress.value = 1.0;
       }
@@ -507,14 +650,36 @@ export class MarkersAndArcs {
   }
 
   setVisible(visible) {
-    this.markersGroup.visible = Boolean(visible);
-    this.routesGroup.visible = Boolean(visible);
-    this.effectsGroup.visible = Boolean(visible);
+    this._userVisible = Boolean(visible);
+    this._syncGroupVisibility();
+  }
+
+  setFarViewHidden(hidden) {
+    this._farHidden = Boolean(hidden);
+    this._syncGroupVisibility();
+  }
+
+  _syncGroupVisibility() {
+    const show = (this._userVisible ?? true) && !(this._farHidden ?? false);
+    this.markersGroup.visible = show;
+    this.routesGroup.visible = show;
+    this.effectsGroup.visible = show;
   }
 
   getHitMeshes() {
     if (!this.markersGroup.visible) return [];
     return this.markerEntries.filter((m) => m.root.visible).map((m) => m.hitMesh);
+  }
+
+  /**
+   * 获取当前演播载具在世界空间的精确坐标（供相机于 controls.update() 前同步跟随）
+   */
+  getActiveCarrierWorldPos() {
+    if (!this.activeCarrierState) return null;
+    const entry = this.routeEntries.find((r) => r.id === this.activeCarrierState.legId);
+    if (!entry || !entry.mesh.visible) return null;
+    const t = THREE.MathUtils.clamp(this.activeCarrierState.progress, 0.002, 0.998);
+    return entry.curve.getPointAt(t).applyMatrix4(this.earthGroup.matrixWorld);
   }
 
   /**
@@ -627,14 +792,26 @@ export class MarkersAndArcs {
       m.root.scale.setScalar(finalScale);
     }
 
-    // 2. 更新所有流光轨迹着色器时间
+    // 2. 更新所有流光轨迹着色器时间与泛光交通图像位置
     for (const r of this.routeEntries) {
       if (r.mesh.visible) {
         r.uniforms.uTime.value = elapsed;
+        if (r.glyphSprite && r.glyphSprite.visible) {
+          const isCurrentPlay = this.activeCarrierState?.legId === r.id;
+          const t = isCurrentPlay
+            ? THREE.MathUtils.clamp(this.activeCarrierState.progress, 0.002, 0.998)
+            : (elapsed * 0.13 + r.phase) % 1.0;
+          const pt = r.curve.getPointAt(t);
+          r.glyphSprite.position.copy(pt);
+          const wp = pt.clone().applyMatrix4(this.earthGroup.matrixWorld);
+          const d = camPos.distanceTo(wp);
+          const spriteSize = THREE.MathUtils.clamp(d * 0.0155, 0.72, 3.8);
+          r.glyphSprite.scale.setScalar(spriteSize);
+        }
       }
     }
 
-    // 3. 更新演播期间的星尘拖尾粒子与高空地面投影光斑
+    // 3. 更新演播期间的高空地面投影光斑（移除随机高频闪烁粒子，保持顺滑无频闪）
     this.groundTracerMat.uniforms.uTime.value = elapsed;
     if (this.activeCarrierState) {
       const entry = this.routeEntries.find((r) => r.id === this.activeCarrierState.legId);
@@ -642,34 +819,11 @@ export class MarkersAndArcs {
         const t = THREE.MathUtils.clamp(this.activeCarrierState.progress, 0.002, 0.998);
         const pos = entry.curve.getPointAt(t);
 
-        // 地面投影光斑：当移动物体位于高空时，同步贴地投影引导光环
         const surfNormal = pos.clone().normalize();
-        this.groundTracer.position.copy(surfNormal.clone().multiplyScalar(EARTH_RADIUS + 0.16));
+        this.groundTracer.position.copy(surfNormal.clone().multiplyScalar(EARTH_RADIUS + 0.72));
         this.groundTracer.quaternion.setFromUnitVectors(UP_AXIS, surfNormal);
         this.groundTracerMat.uniforms.uColor.value.set(entry.leg.isBeyond ? '#91C5DB' : '#D8BD88');
         this.groundTracer.visible = entry.leg.mode === 'flight';
-
-        // 生成柔和星尘拖尾粒子（低频克制微光，防止触发 Bloom 泛光频闪）
-        if (Math.random() < 0.34) {
-          const pGeom = new THREE.SphereGeometry(0.10, 6, 6);
-          const pMat = new THREE.MeshBasicMaterial({
-            color: entry.leg.isBeyond ? 0x91c5db : 0xd8bd88,
-            transparent: true,
-            opacity: 0.38,
-            depthWrite: false,
-            blending: THREE.AdditiveBlending,
-          });
-          const pm = new THREE.Mesh(pGeom, pMat);
-          pm.position.copy(pos).add(
-            new THREE.Vector3(
-              (Math.random() - 0.5) * 0.16,
-              (Math.random() - 0.5) * 0.16,
-              (Math.random() - 0.5) * 0.16
-            )
-          );
-          this.effectsGroup.add(pm);
-          this.trailParticles.push({ mesh: pm, mat: pMat, age: 0, maxAge: 0.9 });
-        }
       } else {
         this.groundTracer.visible = false;
       }
@@ -677,19 +831,13 @@ export class MarkersAndArcs {
       this.groundTracer.visible = false;
     }
 
-    for (let i = this.trailParticles.length - 1; i >= 0; i--) {
-      const tp = this.trailParticles[i];
-      tp.age += delta;
-      if (tp.age >= tp.maxAge) {
+    if (this.trailParticles.length > 0) {
+      for (const tp of this.trailParticles) {
         this.effectsGroup.remove(tp.mesh);
         tp.mesh.geometry.dispose();
         tp.mat.dispose();
-        this.trailParticles.splice(i, 1);
-        continue;
       }
-      const p = tp.age / tp.maxAge;
-      tp.mat.opacity = (1.0 - p) * 0.72;
-      tp.mesh.scale.setScalar(1.0 - p * 0.65);
+      this.trailParticles = [];
     }
 
     // 4. 更新到站粒子迸发物理衰减

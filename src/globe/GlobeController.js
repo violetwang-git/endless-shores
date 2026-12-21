@@ -18,7 +18,7 @@ import { findNearestCity } from '../data/cities.js';
 import { CosmosDecor } from './CosmosDecor.js';
 import { EarthModel } from './EarthModel.js';
 import { MarkersAndArcs } from './MarkersAndArcs.js';
-import { computeSubsolarPoint } from '../utils/astronomy.js';
+import { computeSubsolarPoint, computeMoonState } from '../utils/astronomy.js';
 
 function easeInOutCubic(t) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -38,9 +38,10 @@ export class GlobeController {
 
     this.isLocalTripMode = false;
     this.isPureEarthMode = false;
+    this.followEnabled = true;
     this.pickingMode = false;
     this.autoRotatePref = true;
-    this.userBloomStrength = 0.92;
+    this.userBloomStrength = 0.48;
     this.currentEdition = 'splendid';
     this.followTargetWorldPt = null;
 
@@ -68,6 +69,7 @@ export class GlobeController {
 
     this.earthModel = new EarthModel(this.worldGroup);
     this.markersAndArcs = new MarkersAndArcs(this.earthModel.earthGroup);
+    this.moonState = computeMoonState(new Date());
     this.syncAstronomy(true);
 
     this._bindEvents();
@@ -81,7 +83,7 @@ export class GlobeController {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#030509');
 
-    this.camera = new THREE.PerspectiveCamera(45, this.width / this.height, 0.5, 3200);
+    this.camera = new THREE.PerspectiveCamera(45, this.width / this.height, 0.5, 11000);
     // 默认对准东亚与欧亚视角
     const initPos = latLngToVector3(28, 108, 255);
     this.camera.position.copy(initPos);
@@ -97,8 +99,8 @@ export class GlobeController {
     this.renderer.toneMappingExposure = 1.06;
     this.container.appendChild(this.renderer.domElement);
 
-    const ambient = new THREE.AmbientLight(0xdbeafe, 0.75);
-    this.dirLight = new THREE.DirectionalLight(0xffffff, 1.4);
+    const ambient = new THREE.AmbientLight(0xffeacc, 0.78);
+    this.dirLight = new THREE.DirectionalLight(0xfff1d6, 1.48);
     this.dirLight.position.set(300, 100, 220);
     this.scene.add(ambient, this.dirLight);
   }
@@ -127,7 +129,7 @@ export class GlobeController {
     this.controls.zoomSpeed = 0.85;
     this.controls.enablePan = false;
     this.controls.minDistance = EARTH_RADIUS + 16;
-    this.controls.maxDistance = 540;
+    this.controls.maxDistance = 3200;
     this.controls.autoRotate = true;
     this.controls.autoRotateSpeed = 0.42;
   }
@@ -144,7 +146,7 @@ export class GlobeController {
 
   setBloomStrength(val) {
     this.userBloomStrength = Number(val);
-    this.bloomPass.strength = this.currentEdition === 'splendid' ? this.userBloomStrength : 0.12;
+    this.bloomPass.strength = this.currentEdition === 'splendid' ? this.userBloomStrength : 0.05;
   }
 
   setEdition(edition) {
@@ -153,7 +155,7 @@ export class GlobeController {
     this.earthModel.setEdition(this.currentEdition);
     this.cosmos.setEditionAllowsRings(this.currentEdition === 'splendid');
     this.markersAndArcs.setPlainMode(isPlain);
-    this.bloomPass.strength = isPlain ? 0.12 : this.userBloomStrength;
+    this.bloomPass.strength = isPlain ? 0.05 : this.userBloomStrength;
   }
 
   setCloudsVisible(visible) {
@@ -206,6 +208,7 @@ export class GlobeController {
     // 季节相位 (-1 = 北半球隆冬 1月, +1 = 北半球盛夏 7月)
     const seasonPhase = Math.sin(((astro.monthFloat - 3.5) / 12) * Math.PI * 2);
     this.earthModel.setSeasonPhase(seasonPhase);
+    this.moonState = computeMoonState(new Date());
     return astro;
   }
 
@@ -300,7 +303,7 @@ export class GlobeController {
     this.isLocalTripMode = false;
     this.controls.enablePan = false;
     this.controls.minDistance = EARTH_RADIUS + 16;
-    this.controls.maxDistance = 540;
+    this.controls.maxDistance = 3200;
     this.controls.autoRotate = this.autoRotatePref && !this.pickingMode;
 
     this.cosmos.setLocalFocusMode(false);
@@ -323,8 +326,12 @@ export class GlobeController {
     };
   }
 
+  setFollowEnabled(enabled) {
+    this.followEnabled = Boolean(enabled);
+  }
+
   /**
-   * 登记需要柔和跟随的目标世界坐标（将在 controls.update() 之前统一平滑插值，避免阻尼拉扯频闪）
+   * 登记需要柔和跟随的目标世界坐标（将在 controls.update() 之前统一平滑插值）
    */
   followWorldPointSoftly(worldPt) {
     this.followTargetWorldPt = worldPt ? worldPt.clone() : null;
@@ -512,41 +519,59 @@ export class GlobeController {
 
     this._updateCameraTween(delta);
 
-    // 在 controls.update() 之前应用演播柔和跟随，彻底消除阻尼惯性回拉导致的每帧频闪
-    if (this.isLocalTripMode && !this.cameraTween && this.followTargetWorldPt) {
-      const offset = this.camera.position.clone().sub(this.controls.target);
-      const surfacePt = this.followTargetWorldPt.clone().normalize().multiplyScalar(EARTH_RADIUS);
-      this.controls.target.lerp(surfacePt, Math.min(1, delta * 1.85));
-      this.camera.position.copy(this.controls.target).add(offset);
+    // 在 controls.update() 之前同步计算当前帧演播载具位置与跟随相机，彻底消除 1 帧相位差与频闪
+    if (this.isLocalTripMode && this.followEnabled && !this.cameraTween) {
+      const activePos = this.markersAndArcs.getActiveCarrierWorldPos() || this.followTargetWorldPt;
+      if (activePos) {
+        const offset = this.camera.position.clone().sub(this.controls.target);
+        const surfacePt = activePos.clone().normalize().multiplyScalar(EARTH_RADIUS);
+        this.controls.target.lerp(surfacePt, Math.min(1, delta * 2.0));
+        this.camera.position.copy(this.controls.target).add(offset);
+      }
       this.followTargetWorldPt = null;
     }
 
     this.controls.update();
     this._enforceSurfaceClearance();
+    this.camera.updateMatrixWorld();
 
     if (this.astroConfig.realtimeSun) {
       this.syncAstronomy(false);
     }
 
-    const distToSurface = Math.max(1, this.camera.position.length() - EARTH_RADIUS);
+    const camDist = this.camera.position.length();
+    const distToSurface = Math.max(1, camDist - EARTH_RADIUS);
+    const farHide = camDist > 640;
+    this.markersAndArcs.setFarViewHidden(farHide);
+    this.cosmos.setEditionAllowsRings(this.currentEdition === 'splendid' && !this.isPureEarthMode && camDist < 560);
+    if (!this.isLocalTripMode && camDist > 750) {
+      this.bloomPass.strength = 0.08;
+    } else if (!this.isLocalTripMode) {
+      const targetBloom = this.currentEdition === 'splendid' ? this.userBloomStrength : 0.05;
+      this.bloomPass.strength += (targetBloom - this.bloomPass.strength) * Math.min(1, delta * 5);
+    }
+
     this.cosmos.update(elapsed, delta);
+    this.cosmos.updateDeepSpaceView(camDist, this.earthModel.sunDir, this.moonState, elapsed);
     this.earthModel.update(elapsed, delta, distToSurface, this.isLocalTripMode);
     this.markersAndArcs.update(elapsed, delta, this.camera);
 
-    // 通知外部 UI 层同步更新动态交通载体与局部城市悬浮标签
+    // 通知外部 UI 层同步更新动态交通载体、局部城市悬浮标签及远景 Pale Blue Dot 状态
     if (this.callbacks.onFrameOverlay) {
       const carrier = this.markersAndArcs.getCarrierScreenOverlay(
         this.camera,
         this.width,
         this.height
       );
-      const labels = this.markersAndArcs.getVisibleLabelsOverlay(
-        this.camera,
-        this.width,
-        this.height,
-        this.isLocalTripMode
-      );
-      this.callbacks.onFrameOverlay({ carrier, labels, delta });
+      const labels = farHide
+        ? []
+        : this.markersAndArcs.getVisibleLabelsOverlay(
+            this.camera,
+            this.width,
+            this.height,
+            this.isLocalTripMode
+          );
+      this.callbacks.onFrameOverlay({ carrier, labels, delta, camDist });
     }
 
     this.composer.render();
