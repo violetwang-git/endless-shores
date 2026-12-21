@@ -48,28 +48,27 @@
     <div class="cinema-sub-meta mono-num" id="cinema-sub-meta"></div>
   </div>
 
-  <!-- 纯净观星模式唤醒浮条（点击空白地球唤醒） -->
-  <div id="pure-earth-bar" class="pure-earth-bar glass-panel hidden">
-    <div class="pure-bar-title">
-      <span class="en-serif-italic">Pure Earth</span>
-      <span class="pure-bar-sub">纵使停留原地，世界依然生生不息</span>
-    </div>
-    <div class="pure-bar-controls">
-      <label class="pure-ctrl-chip"><span>自转</span><input type="range" id="pure-rotate-speed" min="0" max="1.4" step="0.1" value="0.4" /></label>
-      <label class="pure-ctrl-chip"><input type="checkbox" id="pure-chk-clouds" checked /><span>云层</span></label>
-      <label class="pure-ctrl-chip"><input type="checkbox" id="pure-chk-stars" checked /><span>星空</span></label>
-      <label class="pure-ctrl-chip"><input type="checkbox" id="pure-chk-aurora" checked /><span>极光</span></label>
-      <label class="pure-ctrl-chip"><input type="checkbox" id="pure-chk-lights" checked /><span>灯火</span></label>
-      <button id="btn-pure-fullscreen" class="btn-plain-text">全屏</button>
-      <button id="btn-exit-pure-earth" class="btn-glass-pill">退出纯净</button>
-    </div>
+  <!-- 远景宇宙彩蛋语（A Pale Blue Dot） -->
+  <div id="pale-blue-dot-quote" class="pale-blue-dot-quote hidden" aria-live="polite">
+    <p class="pbd-en en-serif-italic">All my journeys, on this little blue planet.</p>
+    <p class="pbd-zh">我所有的远方，都在这颗小小的蓝色星球上。</p>
+    <span class="pbd-note">注：当前地月距离与大小采用展示比例 · 随实时月相运行</span>
   </div>
 
-  <!-- 沉浸模式恢复入口 -->
-  <button id="btn-exit-immersive" class="immersive-restore-btn hidden" title="退出沉浸模式 (H)">
-    <span class="svg-slot" data-icon="eye"></span>
-    <span>退出沉浸</span>
-  </button>
+  <!-- 统一「沉浸 · 纯享观星」浮动控制栏（点击空白地球可收起/唤醒） -->
+  <div id="immersive-dock" class="immersive-dock glass-panel hidden">
+    <label class="pure-ctrl-chip"><input type="checkbox" id="imm-chk-pure" /><span>纯享观星（隐藏足迹）</span></label>
+    <label class="pure-ctrl-chip"><span>自转</span><input type="range" id="pure-rotate-speed" min="0" max="1.4" step="0.1" value="0.4" /></label>
+    <label class="pure-ctrl-chip"><input type="checkbox" id="pure-chk-clouds" checked /><span>云层</span></label>
+    <label class="pure-ctrl-chip"><input type="checkbox" id="pure-chk-stars" checked /><span>星空</span></label>
+    <label class="pure-ctrl-chip"><input type="checkbox" id="pure-chk-aurora" checked /><span>极光</span></label>
+    <label class="pure-ctrl-chip"><input type="checkbox" id="pure-chk-lights" checked /><span>灯火</span></label>
+    <button type="button" id="btn-pure-fullscreen" class="btn-plain-text">全屏</button>
+    <button id="btn-exit-immersive" class="btn-glass-pill" title="退出沉浸模式 (H)">
+      <span class="svg-slot" data-icon="eye"></span>
+      <span>退出沉浸</span>
+    </button>
+  </div>
 
   <!-- 球面点选提示条 -->
   <div id="picking-banner" class="picking-banner hidden">
@@ -119,23 +118,23 @@
       </span>
 
       <div class="layer-picker-wrap">
-        <button id="btn-layer-picker" class="nav-icon-btn" title="切换地球图层：华丽 / 自然 / 行政">
+        <button id="btn-layer-picker" class="nav-icon-btn" title="切换地球视图：跃金 / 山海 / 疆域">
           <span class="svg-slot" data-icon="layers"></span>
-          <span class="nav-btn-label" id="current-edition-label">华丽</span>
+          <span class="nav-btn-label" id="current-edition-label">跃金</span>
         </button>
         <div id="layer-popover" class="layer-popover glass-panel hidden">
           <div class="layer-pop-title">地球视图</div>
           <button class="layer-opt-btn active" data-edition="splendid">
-            <strong>华丽</strong>
-            <small>卫星光影 · 城市灯火 · 极光</small>
+            <strong>跃金</strong>
+            <small>暖金日光 · 城市灯火 · 极光</small>
           </button>
           <button class="layer-opt-btn" data-edition="physical">
-            <strong>自然</strong>
-            <small>3D 真实山脉突起 · 海洋云层</small>
+            <strong>山海</strong>
+            <small>3D 真实山脉起伏 · 四季雪被 · 海洋云层</small>
           </button>
           <button class="layer-opt-btn" data-edition="political">
-            <strong>行政</strong>
-            <small>全球国界省界 · 放大路网城市</small>
+            <strong>疆域</strong>
+            <small>全球国界省界 · 克制暗石板海陆底图</small>
           </button>
         </div>
       </div>
@@ -168,17 +167,12 @@
         </div>
       </div>
 
-      <button id="btn-pure-earth" class="nav-icon-btn" title="纯净地球模式 (快捷键 P)">
-        <span class="svg-slot" data-icon="pureEarth"></span>
-        <span class="nav-btn-label">纯净</span>
-      </button>
-
       <button id="btn-wander" class="nav-icon-btn" title="漫游：偶然重逢过去的自己">
         <span class="svg-slot" data-icon="wander"></span>
         <span class="nav-btn-label">漫游</span>
       </button>
 
-      <button id="btn-immersive" class="nav-icon-btn" title="沉浸模式 (快捷键 H)">
+      <button id="btn-immersive" class="nav-icon-btn" title="沉浸：纯享观星与全屏欣赏 (快捷键 H)">
         <span class="svg-slot" data-icon="eye"></span>
         <span class="nav-btn-label">沉浸</span>
       </button>
@@ -326,6 +320,12 @@
       <button class="tab-btn" data-tab="beyond">彼岸 <span class="mono-num" id="tab-count-beyond">0</span></button>
     </div>
 
+    <!-- 轻量化分类排序与索引条 -->
+    <div id="sidebar-sort-bar" class="sidebar-sort-bar">
+      <select id="select-sidebar-sort" class="sidebar-sort-select" aria-label="排序方式"></select>
+      <div id="sidebar-jump-strip" class="sidebar-jump-strip hidden"></div>
+    </div>
+
     <div id="trips-list-container" class="sidebar-list"></div>
     <div id="stops-list-container" class="sidebar-list hidden"></div>
     <div id="beyond-list-container" class="sidebar-list hidden"></div>
@@ -419,12 +419,27 @@
 
       <div class="form-grid-3">
         <div class="form-section">
-          <label class="form-label">日期</label>
+          <label class="form-label">出发 / 造访日期</label>
           <input type="date" id="form-date" required />
+        </div>
+        <div class="form-section">
+          <label class="form-label">到达日期（跨日选填）</label>
+          <input type="date" id="form-arrival-date" />
         </div>
         <div class="form-section">
           <label class="form-label">造访次数</label>
           <input type="number" min="1" max="20" id="form-visit-count" value="1" />
+        </div>
+      </div>
+
+      <div class="form-grid-3">
+        <div class="form-section">
+          <label class="form-label">出发时刻（选填）</label>
+          <input type="time" id="form-dep-time" />
+        </div>
+        <div class="form-section">
+          <label class="form-label">到达时刻（选填）</label>
+          <input type="time" id="form-arr-time" />
         </div>
         <div class="form-section">
           <label class="form-label">环境音</label>
@@ -462,6 +477,14 @@
           <span>选择摄影作品上传</span>
         </label>
         <div id="form-photo-previews" class="photo-preview-grid"></div>
+      </div>
+
+      <div id="dup-route-banner" class="dup-route-banner hidden">
+        <span id="dup-route-msg"></span>
+        <div class="dup-route-actions">
+          <button type="button" id="btn-dup-edit-existing" class="btn-glass-pill btn-sm">查看/编辑已有记录</button>
+          <button type="button" id="btn-dup-dismiss" class="btn-plain-text">关闭提示</button>
+        </div>
       </div>
 
       <div class="form-footer-btns">
@@ -544,7 +567,7 @@
         <div id="time-machine-years" class="time-ruler-nodes"></div>
       </div>
 
-      <div class="time-ruler-active-year" id="active-year-display">全部时光</div>
+      <div class="time-ruler-active-year" id="active-year-display">航迹</div>
     </div>
   </footer>
 
@@ -577,6 +600,10 @@
             <label class="form-label">结束日期</label>
             <input type="date" id="edit-trip-end" />
           </div>
+        </div>
+        <div class="trip-date-auto-row">
+          <span id="trip-date-mode-note" class="trip-date-mode-note">根据行程内站点自动推算</span>
+          <button type="button" id="btn-restore-auto-dates" class="btn-plain-text accent-champagne">恢复自动计算</button>
         </div>
         <div class="trip-modal-footer">
           <button type="button" id="btn-delete-trip-only" class="btn-plain-text danger-text">仅删专辑</button>
