@@ -96,8 +96,13 @@ function normalizeFootprint(fp, mediaMap) {
     status,
     shoreType,
     arrivalDate: fp.arrivalDate || '',
+    leaveDate: fp.leaveDate || '',
     departureTime: fp.departureTime || '',
     arrivalTime: fp.arrivalTime || '',
+    isTransit: Boolean(fp.isTransit),
+    stationName: fp.stationName || '',
+    specialReunion: Boolean(fp.specialReunion),
+    specialReunionNote: fp.specialReunionNote || '',
     pinned: Boolean(fp.pinned),
     createdAt: fp.createdAt || fp.updatedAt || Date.now(),
     visitCount: Math.max(1, Number(fp.visitCount) || 1),
@@ -196,6 +201,29 @@ export async function loadAllData() {
     ...(settingsMeta?.value || {}),
   };
 
+  const profileMeta = metas.find((m) => m.key === 'userProfile');
+  const userProfile = {
+    birthDate: '',
+    hometown: null, // { city, cityEn, country, lat, lng } | null
+    residence: null, // { city, cityEn, country, lat, lng } | null
+    timelineStartYear: null,
+    autoAskHometown: true,
+    skippedHometownCities: [],
+    timelineViewMode: 'yearly', // 'yearly' | 'cumulative'
+    timelineAxisMode: 'year', // 'year' | 'age'
+    showReunionSubtitles: true,
+    showChapterSubtitles: true,
+    showChapterStats: true,
+    showFirstsSubtitles: true,
+    enableHometownPrologue: true,
+    enableAutoEpilogue: true,
+    ignoredAutoFirstKeys: [],
+    ...(profileMeta?.value || {}),
+  };
+
+  const firstsMeta = metas.find((m) => m.key === 'firsts');
+  const firsts = Array.isArray(firstsMeta?.value) ? firstsMeta.value : [];
+
   footprints.sort((a, b) => {
     const da = a.date || '0000-00-00';
     const db = b.date || '0000-00-00';
@@ -208,11 +236,19 @@ export async function loadAllData() {
   const snapshots = await getAllFromStore('snapshots');
   snapshots.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
-  return { trips, footprints, settings, snapshots };
+  return { trips, footprints, settings, userProfile, firsts, snapshots };
 }
 
 export async function saveSettings(settings) {
   await putToStore('meta', { key: 'settings', value: settings, updatedAt: Date.now() });
+}
+
+export async function saveUserProfile(userProfile) {
+  await putToStore('meta', { key: 'userProfile', value: userProfile, updatedAt: Date.now() });
+}
+
+export async function saveFirstsList(firsts) {
+  await putToStore('meta', { key: 'firsts', value: Array.isArray(firsts) ? firsts : [], updatedAt: Date.now() });
 }
 
 /**
@@ -337,6 +373,9 @@ async function scheduleAutoSnapshot(reason = '自动备份') {
 export async function createSnapshotNow(reason = '手动快照') {
   const trips = await getAllFromStore('trips');
   const footprints = await getAllFromStore('footprints');
+  const metas = await getAllFromStore('meta');
+  const userProfile = metas.find((m) => m.key === 'userProfile')?.value || null;
+  const firsts = metas.find((m) => m.key === 'firsts')?.value || [];
   const snap = {
     id: `snap-${Date.now()}`,
     createdAt: Date.now(),
@@ -345,6 +384,8 @@ export async function createSnapshotNow(reason = '手动快照') {
     footprintsCount: footprints.length,
     trips,
     footprints,
+    userProfile,
+    firsts,
   };
   await putToStore('snapshots', snap);
 
@@ -364,6 +405,8 @@ export async function restoreSnapshotById(snapId) {
   await clearStore('footprints');
   for (const t of target.trips || []) await putToStore('trips', t);
   for (const f of target.footprints || []) await putToStore('footprints', f);
+  if (target.userProfile) await saveUserProfile(target.userProfile);
+  if (Array.isArray(target.firsts)) await saveFirstsList(target.firsts);
 }
 
 export async function resetWithDemoData() {
@@ -381,6 +424,8 @@ export async function clearAllUserData() {
   await clearStore('trips');
   await clearStore('footprints');
   await clearStore('media');
+  await deleteFromStore('meta', 'userProfile');
+  await deleteFromStore('meta', 'firsts');
   await putToStore('meta', { key: 'initialized', value: true, updatedAt: Date.now() });
 }
 
@@ -433,9 +478,11 @@ export function compressImageFile(file, maxDim = 1600, quality = 0.84) {
  * @param {boolean} publicMode 为 true 时隐藏精确坐标小数位、隐藏未来彼岸计划与私人随笔
  */
 export async function exportBackupJson(publicMode = false) {
-  const { trips, footprints, settings } = await loadAllData();
+  const { trips, footprints, settings, userProfile, firsts } = await loadAllData();
 
   let exportedFootprints = footprints;
+  let exportedProfile = userProfile;
+  let exportedFirsts = firsts;
   if (publicMode) {
     exportedFootprints = footprints
       .filter((fp) => fp.shoreType !== 'beyond')
@@ -445,18 +492,32 @@ export async function exportBackupJson(publicMode = false) {
         lng: Number(fp.lng.toFixed(1)),
         notes: '',
         wishNote: '',
+        specialReunionNote: '',
         ticket: null,
         photos: [],
         photoIds: [],
       }));
+    exportedProfile = {
+      ...userProfile,
+      birthDate: '',
+      hometown: null,
+      residence: null,
+    };
+    exportedFirsts = (firsts || []).map((item) => ({
+      ...item,
+      note: '',
+      photoDataUrl: '',
+    }));
   }
 
   const payload = {
     app: 'EndlessShores-DigitalMuseum',
-    version: '3.0.0',
+    version: '3.2.0',
     publicShare: publicMode,
     exportedAt: new Date().toISOString(),
-    settings,
+    settings: publicMode ? { ...settings, gistToken: '', gistId: '' } : settings,
+    userProfile: exportedProfile,
+    firsts: exportedFirsts,
     trips,
     footprints: exportedFootprints,
   };
@@ -494,6 +555,12 @@ export async function importBackupJson(file) {
   if (parsed.settings) {
     await saveSettings(parsed.settings);
   }
+  if (parsed.userProfile) {
+    await saveUserProfile(parsed.userProfile);
+  }
+  if (Array.isArray(parsed.firsts)) {
+    await saveFirstsList(parsed.firsts);
+  }
   await putToStore('meta', { key: 'initialized', value: true, updatedAt: Date.now() });
   await createSnapshotNow('导入档案前/后存档');
 }
@@ -503,16 +570,19 @@ export async function importBackupJson(file) {
  */
 export async function syncToGitHubGist(token, existingGistId = '') {
   if (!token) throw new Error('请先填写 GitHub Personal Access Token (需 gist 权限)');
-  const { trips, footprints, settings } = await loadAllData();
+  const { trips, footprints, settings, userProfile, firsts } = await loadAllData();
   // 轻量云同步默认同步地理索引与故事文字（避免超出 Gist 单文件大小限制）
   const lightFootprints = footprints.map((fp) => ({ ...fp, photos: [] }));
+  const lightFirsts = (firsts || []).map((item) => ({ ...item, photoDataUrl: '' }));
   const content = JSON.stringify(
     {
       app: 'EndlessShores-DigitalMuseum',
-      version: '3.0.0',
+      version: '3.2.0',
       syncedAt: new Date().toISOString(),
       trips,
       footprints: lightFootprints,
+      userProfile,
+      firsts: lightFirsts,
       settings: { ...settings, gistToken: '' },
     },
     null,
@@ -560,6 +630,8 @@ export async function pullFromGitHubGist(token, gistId) {
   await clearStore('footprints');
   for (const t of parsed.trips || []) await putToStore('trips', t);
   for (const fp of parsed.footprints) await persistFootprintWithMediaSplit(fp);
+  if (parsed.userProfile) await saveUserProfile(parsed.userProfile);
+  if (Array.isArray(parsed.firsts)) await saveFirstsList(parsed.firsts);
 }
 
 /**
