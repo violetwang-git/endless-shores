@@ -262,6 +262,7 @@ export class AppUI {
       sliderBloom: document.getElementById('slider-bloom'),
       chkClouds: document.getElementById('chk-clouds'),
       chkAutoRotate: document.getElementById('chk-autorotate'),
+      chkCityLabels: document.getElementById('chk-city-labels'),
 
       btnAchievements: document.getElementById('btn-achievements'),
       achievementsModal: document.getElementById('achievements-modal'),
@@ -570,14 +571,46 @@ export class AppUI {
     this.el.inputGistToken.value = this.settings.gistToken || '';
     this.el.inputGistId.value = this.settings.gistId || '';
 
-    const cityLabelsMode = this.settings.cityLabelsMode === 'none' ? 'none' : 'all';
-    this.globe.markersAndArcs.setCityLabelsGlobalMode(cityLabelsMode);
-    document.querySelectorAll('.city-mode-pill[data-city-label-mode]').forEach((b) => {
-      b.classList.toggle('active', b.dataset.cityLabelMode === cityLabelsMode);
-    });
+    const fallbackShow = this.settings.cityLabelsMode !== 'none';
+    this.settings.editionCityLabels = {
+      splendid: fallbackShow,
+      physical: fallbackShow,
+      political: fallbackShow,
+      ...(this.settings.editionCityLabels || {}),
+    };
+    this._syncCityLabelsVisibility();
 
     this._syncCapturePrefsInputs();
     this._syncProfileInputs();
+  }
+
+  _syncCityLabelsVisibility() {
+    const edition = this.settings.edition || 'splendid';
+    const map = this.settings.editionCityLabels || {
+      splendid: true,
+      physical: true,
+      political: true,
+    };
+    const showInCurrent = map[edition] !== false;
+    this.globe.markersAndArcs.setCityLabelsGlobalMode(showInCurrent ? 'all' : 'none');
+
+    document.querySelectorAll('.layer-city-toggle[data-edition-city]').forEach((btn) => {
+      const ed = btn.dataset.editionCity;
+      const on = map[ed] !== false;
+      btn.classList.toggle('active', on);
+      btn.textContent = on ? '显示地名' : '隐藏地名';
+    });
+
+    const allOn = map.splendid !== false && map.physical !== false && map.political !== false;
+    const allOff = map.splendid === false && map.physical === false && map.political === false;
+    document.querySelectorAll('.city-mode-pill[data-city-label-mode]').forEach((b) => {
+      const m = b.dataset.cityLabelMode;
+      b.classList.toggle('active', (m === 'all' && allOn) || (m === 'none' && allOff));
+    });
+
+    if (this.el.chkCityLabels) {
+      this.el.chkCityLabels.checked = showInCurrent;
+    }
   }
 
   _syncProfileInputs() {
@@ -677,21 +710,49 @@ export class AppUI {
         this.el.layerPopover?.classList.add('hidden');
         this.settings.edition = edition;
         this.globe.setEdition(edition);
+        this._syncCityLabelsVisibility();
         saveSettings(this.settings);
       });
     });
 
-    // 全局城市名称显示逻辑切换（全部显示 / 全部隐藏）
-    document.querySelectorAll('.city-mode-pill[data-city-label-mode]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const mode = btn.dataset.cityLabelMode === 'none' ? 'none' : 'all';
-        document.querySelectorAll('.city-mode-pill[data-city-label-mode]').forEach((b) =>
-          b.classList.toggle('active', b.dataset.cityLabelMode === mode)
-        );
-        this.settings.cityLabelsMode = mode;
-        this.globe.markersAndArcs.setCityLabelsGlobalMode(mode);
+    // 首页三模式（跃金 / 山海 / 疆域）独立或一键显示/隐藏城市名称
+    document.querySelectorAll('.layer-city-toggle[data-edition-city]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const ed = btn.dataset.editionCity;
+        if (!this.settings.editionCityLabels) {
+          this.settings.editionCityLabels = { splendid: true, physical: true, political: true };
+        }
+        const nextVal = this.settings.editionCityLabels[ed] === false;
+        this.settings.editionCityLabels[ed] = nextVal;
+        this._syncCityLabelsVisibility();
         saveSettings(this.settings);
       });
+    });
+
+    document.querySelectorAll('.city-mode-pill[data-city-label-mode]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const showAll = btn.dataset.cityLabelMode !== 'none';
+        this.settings.cityLabelsMode = showAll ? 'all' : 'none';
+        this.settings.editionCityLabels = {
+          splendid: showAll,
+          physical: showAll,
+          political: showAll,
+        };
+        this._syncCityLabelsVisibility();
+        saveSettings(this.settings);
+      });
+    });
+
+    this.el.chkCityLabels?.addEventListener('change', () => {
+      const ed = this.settings.edition || 'splendid';
+      if (!this.settings.editionCityLabels) {
+        this.settings.editionCityLabels = { splendid: true, physical: true, political: true };
+      }
+      this.settings.editionCityLabels[ed] = this.el.chkCityLabels.checked;
+      this._syncCityLabelsVisibility();
+      saveSettings(this.settings);
     });
 
     // 重播开场序幕 & Gist Token 获取指南折叠
