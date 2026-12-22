@@ -139,21 +139,30 @@
           <span class="nav-btn-label" id="current-edition-label">跃金</span>
         </button>
         <div id="layer-popover" class="layer-popover glass-panel hidden">
-          <div class="layer-pop-title">地球视图</div>
-          <button class="layer-opt-btn active" data-edition="splendid">
-            <strong>跃金</strong>
-            <small>暖金日光 · 城市灯火 · 极光</small>
-          </button>
-          <button class="layer-opt-btn" data-edition="physical">
-            <strong>山海</strong>
-            <small>3D 真实山脉起伏 · 四季雪被 · 海洋云层</small>
-          </button>
-          <button class="layer-opt-btn" data-edition="political">
-            <strong>疆域</strong>
-            <small>全球国界省界 · 克制暗石板海陆底图</small>
-          </button>
+          <div class="layer-pop-title">地球视图与城市名</div>
+          <div class="layer-opt-row">
+            <button type="button" class="layer-opt-btn active" data-edition="splendid">
+              <strong>跃金</strong>
+              <small>暖金日光 · 城市灯火 · 极光</small>
+            </button>
+            <button type="button" class="layer-city-toggle active" data-edition-city="splendid" title="在跃金模式下显示或隐藏城市名">城市名</button>
+          </div>
+          <div class="layer-opt-row">
+            <button type="button" class="layer-opt-btn" data-edition="physical">
+              <strong>山海</strong>
+              <small>3D 山脉起伏 · 四季雪被 · 云层</small>
+            </button>
+            <button type="button" class="layer-city-toggle active" data-edition-city="physical" title="在山海模式下显示或隐藏城市名">城市名</button>
+          </div>
+          <div class="layer-opt-row">
+            <button type="button" class="layer-opt-btn" data-edition="political">
+              <strong>疆域</strong>
+              <small>国界省界 · 克制暗石板底图</small>
+            </button>
+            <button type="button" class="layer-city-toggle active" data-edition-city="political" title="在疆域模式下显示或隐藏城市名">城市名</button>
+          </div>
           <div class="layer-pop-divider"></div>
-          <div class="layer-pop-title">全局城市名称</div>
+          <div class="layer-pop-title">三视图一键切换城市名</div>
           <div class="city-label-mode-switch" role="group" aria-label="城市名称显示逻辑">
             <button type="button" class="city-mode-pill active" data-city-label-mode="all">全部显示</button>
             <button type="button" class="city-mode-pill" data-city-label-mode="none">全部隐藏</button>
@@ -292,6 +301,7 @@
         <div class="env-toggles">
           <label><input type="checkbox" id="chk-clouds" checked /> 动态云层</label>
           <label><input type="checkbox" id="chk-autorotate" checked /> 地球缓慢自转</label>
+          <label><input type="checkbox" id="chk-city-labels" checked /> 首页显示城市名称</label>
         </div>
         <button id="btn-replay-intro" class="btn-plain-text" style="margin-top:8px;">重温开场序幕</button>
       </div>
