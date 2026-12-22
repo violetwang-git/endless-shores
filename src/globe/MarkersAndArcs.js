@@ -989,9 +989,8 @@ export class MarkersAndArcs {
       return localLabels;
     }
 
-    // 全局浏览模式
-    const globalShowAll = this.cityLabelsGlobalMode !== 'none';
-    if (!globalShowAll && !hasHighlightFocus && !this.hoveredFootprintId) {
+    // 全局首页浏览模式（跃金 / 山海 / 疆域）：当选择隐藏城市名时，严格隐藏首页全部城市文字与引导线（保留光点与航迹）
+    if (this.cityLabelsGlobalMode === 'none') {
       return [];
     }
 
@@ -1021,8 +1020,6 @@ export class MarkersAndArcs {
         isSelected ||
         isHovered ||
         (this.highlightedCityKeys ? this.highlightedCityKeys.has(cityKey) : false);
-
-      if (!globalShowAll && !isRelated) continue;
 
       const worldSurface = m.surfacePos.clone().applyMatrix4(this.earthGroup.matrixWorld);
       const worldNormal = worldSurface.clone().normalize();
