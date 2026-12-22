@@ -24,6 +24,9 @@ async function bootstrap() {
     onFrameOverlay: (frameData) => {
       if (ui) ui.handleFrameUpdate(frameData);
     },
+    onUserCameraInterrupt: () => {
+      if (ui) ui.handleUserCameraInterrupt();
+    },
   });
 
   ui = new AppUI(globe, initialData);
