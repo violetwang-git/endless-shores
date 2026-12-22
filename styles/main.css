@@ -223,13 +223,23 @@ body.immersive-mode .mobile-dock {
   color: var(--champagne);
 }
 
-body.far-cosmos-hud .top-hud,
 body.far-cosmos-hud .left-sidebar,
 body.far-cosmos-hud .sidebar-collapse-handle,
 body.far-cosmos-hud .bottom-hud,
-body.far-cosmos-hud .mobile-dock {
+body.far-cosmos-hud .mobile-dock,
+body.far-cosmos-hud .stats-pod {
   opacity: 0 !important;
   pointer-events: none !important;
+}
+
+body.far-cosmos-hud .top-hud {
+  opacity: 0.34;
+  transition: opacity 0.35s ease;
+}
+
+body.far-cosmos-hud .top-hud:hover,
+body.far-cosmos-hud .top-hud:focus-within {
+  opacity: 1;
 }
 
 .pale-blue-dot-quote {
@@ -242,7 +252,8 @@ body.far-cosmos-hud .mobile-dock {
   pointer-events: none;
   padding: 10px 20px;
   max-width: calc(100vw - 32px);
-  animation: pbdFadeIn 1.4s ease forwards;
+  opacity: 0;
+  transition: transform 0.45s ease;
 }
 
 @keyframes pbdFadeIn {
@@ -311,12 +322,21 @@ body.far-cosmos-hud .mobile-dock {
   overflow: hidden;
 }
 
+.city-leader-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
 .city-pin-label {
   position: absolute;
   left: 0;
   top: 0;
   transform: translate3d(-9999px, -9999px, 0);
-  will-change: transform;
+  will-change: transform, opacity;
   padding: 2px 8px;
   border-radius: 999px;
   background: rgba(15, 22, 32, 0.72);
@@ -325,6 +345,12 @@ body.far-cosmos-hud .mobile-dock {
   font-size: 11.5px;
   white-space: nowrap;
   backdrop-filter: blur(8px);
+  transition: opacity 0.2s ease;
+}
+
+.city-pin-label.is-compact {
+  padding: 1.5px 6.5px;
+  font-size: 10.5px;
 }
 
 .city-pin-label.is-selected {
@@ -397,6 +423,13 @@ body.far-cosmos-hud .mobile-dock {
   backdrop-filter: blur(12px);
   pointer-events: none;
   animation: toastIn 0.35s ease-out;
+}
+
+.cinema-sub-en {
+  font-size: 17px;
+  color: rgba(232, 230, 225, 0.94);
+  letter-spacing: 0.6px;
+  margin-bottom: 2px;
 }
 
 .cinema-sub-main {
@@ -650,6 +683,212 @@ body.far-cosmos-hud .mobile-dock {
 
 .layer-opt-btn.active {
   background: rgba(255, 255, 255, 0.1);
+}
+
+.layer-pop-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.city-label-mode-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 2px 6px 4px;
+}
+
+.city-mode-pill {
+  padding: 5px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.city-mode-pill:hover {
+  color: var(--text-main);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.city-mode-pill.active {
+  color: var(--champagne);
+  border-color: rgba(216, 189, 136, 0.38);
+  background: rgba(216, 189, 136, 0.11);
+}
+
+/* 「留影 · Capture」弹出面板与悬浮录制控制栏 */
+.capture-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 10px);
+  width: 248px;
+  max-width: calc(100vw - 24px);
+  padding: 10px;
+  background: var(--glass-bg-heavy);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 46;
+}
+
+.capture-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 6px 4px;
+}
+
+.capture-main-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.capture-action-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
+  color: var(--champagne);
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.capture-action-btn:hover {
+  background: rgba(216, 189, 136, 0.09);
+  border-color: rgba(216, 189, 136, 0.28);
+}
+
+.capture-action-btn div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.capture-action-btn strong {
+  font-size: 12.8px;
+  font-weight: 500;
+  color: var(--text-main);
+}
+
+.capture-action-btn small {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.capture-settings-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 8px 2px;
+  border: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.capture-settings-toggle:hover {
+  color: var(--text-main);
+}
+
+.capture-settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 6px 2px;
+}
+
+.cap-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.cap-mini-select {
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(10, 15, 24, 0.85);
+  color: var(--text-main);
+  font-size: 11px;
+  font-family: inherit;
+}
+
+.recording-dock {
+  position: fixed;
+  top: 58px;
+  right: 22px;
+  z-index: 48;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(12, 18, 28, 0.84);
+  border: 1px solid rgba(216, 189, 136, 0.30);
+  backdrop-filter: blur(18px);
+}
+
+.rec-status-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.rec-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.8);
+  animation: recPulse 1.4s ease-in-out infinite;
+}
+
+.recording-dock.is-paused .rec-status-dot {
+  background: var(--champagne);
+  box-shadow: none;
+  animation: none;
+}
+
+@keyframes recPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.38; transform: scale(0.86); }
+}
+
+.rec-status-label {
+  font-size: 12px;
+  color: var(--text-main);
+}
+
+.rec-timer-text {
+  font-size: 12.5px;
+  color: var(--champagne);
+  min-width: 40px;
+}
+
+.rec-dock-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .layer-opt-btn.active strong {
@@ -1698,10 +1937,11 @@ textarea:focus {
 
 .time-ruler-wrap {
   flex: 1;
-  max-width: 780px;
+  min-width: 0;
+  max-width: min(940px, 100%);
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
 }
 
 .btn-ruler-play {
@@ -1734,12 +1974,40 @@ textarea:focus {
   flex-shrink: 0;
 }
 
+.btn-ruler-action {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-family: inherit;
+  cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 2px 4px;
+  transition: color 0.2s;
+}
+
+.btn-ruler-action:hover {
+  color: var(--text-main);
+}
+
+.btn-ruler-action.recording {
+  color: #fb7185;
+}
+
 .time-ruler-track {
   position: relative;
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
   height: 28px;
   display: flex;
   align-items: center;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.time-ruler-track::-webkit-scrollbar {
+  display: none;
 }
 
 .time-ruler-line {
@@ -1931,6 +2199,338 @@ body.immersive-mode .toast-container {
   to { opacity: 1; transform: translateY(0); }
 }
 
+/* 重逢系统、城市记忆档案、故乡确认礼、人生时间轴增强与人生初见样式 */
+.sidebar-tabs-4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.sidebar-tabs-4 .tab-btn {
+  padding: 6px 4px;
+  font-size: 12px;
+}
+
+.prof-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.prof-ask-manage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.form-inline-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.form-check-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.reunion-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 4px 6px;
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: var(--text-muted);
+}
+
+.reunion-stat-card {
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.reunion-stat-card:hover {
+  background: rgba(216, 189, 136, 0.08);
+  border-color: rgba(216, 189, 136, 0.28);
+}
+
+.reunion-stat-kicker {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  margin-bottom: 3px;
+}
+
+.reunion-stat-main {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: "Noto Serif SC", "SimSun", serif;
+  font-size: 14px;
+  color: var(--text-main);
+}
+
+.reunion-stat-badge {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11.5px;
+  color: var(--champagne);
+}
+
+.reunion-stat-sub {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.reunion-detail-expand {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 11px;
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.reunion-visit-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.reunion-visit-chip {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(216, 189, 136, 0.1);
+  color: var(--champagne);
+  font-size: 10.5px;
+}
+
+.city-memory-archive {
+  margin: 12px 0;
+  padding: 13px 15px;
+  border-radius: 12px;
+  background: rgba(15, 22, 34, 0.56);
+  border: 1px solid rgba(216, 189, 136, 0.24);
+}
+
+.cma-title {
+  font-family: "Noto Serif SC", "SimSun", serif;
+  font-size: 14px;
+  color: var(--champagne);
+  margin-bottom: 8px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.cma-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.cma-row {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-muted);
+}
+
+.cma-row strong {
+  font-weight: 400;
+  color: var(--text-main);
+}
+
+.cma-epigraph {
+  margin-top: 9px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 12px;
+  color: rgba(216, 189, 136, 0.82);
+}
+
+.hometown-modal-card {
+  text-align: center;
+  padding: 26px 24px 22px;
+  border-color: rgba(216, 189, 136, 0.30);
+}
+
+.hometown-modal-title {
+  font-family: "Noto Serif SC", "SimSun", serif;
+  font-weight: 400;
+  font-size: 20px;
+  color: var(--text-main);
+  margin: 6px 0 12px;
+}
+
+.hometown-candidate-name {
+  font-family: "Noto Serif SC", "SimSun", serif;
+  font-size: 16px;
+  color: var(--champagne);
+  margin-bottom: 10px;
+}
+
+.hometown-modal-desc {
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--text-muted);
+  margin-bottom: 18px;
+}
+
+.hometown-modal-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 底部人生时间轴增强控件与初见四芒星 */
+.ruler-mode-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.btn-ruler-mode,
+.btn-ruler-step {
+  padding: 3px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 999px;
+  background: rgba(15, 22, 32, 0.45);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-family: "Noto Serif SC", "SimSun", serif;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.btn-ruler-step {
+  padding: 2px 7px;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.btn-ruler-mode:hover,
+.btn-ruler-step:hover {
+  color: var(--text-main);
+  border-color: rgba(216, 189, 136, 0.35);
+}
+
+.btn-ruler-mode.is-active {
+  color: var(--champagne);
+  border-color: rgba(216, 189, 136, 0.42);
+  background: rgba(216, 189, 136, 0.10);
+}
+
+.ruler-gap-dots {
+  color: rgba(150, 158, 169, 0.45);
+  font-size: 10px;
+  padding: 0 2px;
+  user-select: none;
+}
+
+.ruler-first-star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 4px;
+  border: none;
+  background: transparent;
+  color: var(--champagne);
+  font-size: 11px;
+  cursor: pointer;
+  opacity: 0.86;
+  transition: transform 0.18s ease, opacity 0.18s ease;
+}
+
+.ruler-first-star:hover {
+  opacity: 1;
+  transform: scale(1.28);
+}
+
+.firsts-suggest-card {
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  border: 1px dashed rgba(216, 189, 136, 0.32);
+  background: rgba(216, 189, 136, 0.04);
+  font-size: 11.5px;
+}
+
+.firsts-suggest-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.firsts-view-box {
+  padding: 6px 2px 4px;
+}
+
+.firsts-view-en {
+  font-size: 16px;
+  color: var(--champagne);
+  margin-bottom: 2px;
+}
+
+.firsts-view-title {
+  font-family: "Noto Serif SC", "SimSun", serif;
+  font-size: 18px;
+  font-weight: 400;
+  color: var(--text-main);
+}
+
+.firsts-view-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin: 4px 0 10px;
+}
+
+.firsts-view-photo-wrap {
+  margin: 10px 0;
+  border-radius: 10px;
+  overflow: hidden;
+  max-height: 200px;
+}
+
+.firsts-view-photo-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.firsts-view-note {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-main);
+  margin: 8px 0 14px;
+}
+
+.firsts-view-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .mobile-dock { display: none; }
 
 /* 移动端适配 (<= 768px)：保留完整中英文标题 + 4 极简图标绝不截断 + 贯穿时间刻度 */
@@ -1979,9 +2579,22 @@ body.immersive-mode .toast-container {
     justify-content: center;
   }
 
+  .time-ruler-wrap {
+    gap: 6px;
+  }
   .time-ruler-active-year {
-    font-size: 16px;
-    min-width: 58px;
+    font-size: 14px;
+    min-width: 36px;
+    text-align: right;
+    flex-shrink: 0;
+  }
+  .btn-ruler-step,
+  #btn-jump-today {
+    display: none;
+  }
+  .btn-ruler-mode {
+    padding: 2px 6px;
+    font-size: 10.5px;
   }
 
   .mobile-dock {
@@ -2023,4 +2636,16 @@ body.immersive-mode .toast-container {
   .local-trip-stage { top: 52px; width: calc(100vw - 20px); }
   .local-arrival-card { left: 12px; right: 12px; width: auto; bottom: 108px; }
   .wander-card { left: 12px; right: 12px; width: auto; bottom: 68px; }
+  .recording-dock {
+    top: 50px;
+    left: 12px;
+    right: 12px;
+    justify-content: space-between;
+    padding: 6px 11px;
+    gap: 6px;
+  }
+  .capture-popover {
+    right: -28px;
+    width: 236px;
+  }
 }
