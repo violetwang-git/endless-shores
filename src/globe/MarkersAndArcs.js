@@ -5,6 +5,7 @@ import {
   latLngToVector3,
   generateRoutePoints,
   computeTripBounds,
+  normalizeCityName,
 } from '../utils/geo.js';
 import {
   ROUTE_TUBE_VERTEX,
@@ -37,6 +38,14 @@ export class MarkersAndArcs {
     this.selectedFootprintId = null;
     this.hoveredFootprintId = null;
     this.timelineYear = null;
+    this.timelineMode = 'yearly'; // 'yearly' | 'cumulative'
+    this.todayStr = '';
+    this.cutoffDateStr = '';
+    this.hometownInfo = null;
+    this.prologueSoloHome = false;
+    this.hometownBreathTimer = 0;
+    this.cityLabelsGlobalMode = 'all'; // 'all' | 'none'
+    this.highlightedCityKeys = null; // Set<string> | null 局部或回放时突出显示的相关城市
     this.isPlainMode = false;
     this.lastFootprints = [];
     this.lastLegs = [];
@@ -44,6 +53,77 @@ export class MarkersAndArcs {
 
     this._buildPreviewCrosshair();
     this._buildGroundTracer();
+    this._buildHometownBeacon();
+  }
+
+  _buildHometownBeacon() {
+    const root = new THREE.Group();
+    root.visible = false;
+
+    const rippleGeom = new THREE.PlaneGeometry(6.2, 6.2);
+    rippleGeom.rotateX(-Math.PI / 2);
+    this.hometownRippleMat = new THREE.ShaderMaterial({
+      vertexShader: SONAR_RIPPLE_VERTEX,
+      fragmentShader: SONAR_RIPPLE_FRAGMENT,
+      uniforms: {
+        uTime: { value: 0 },
+        uPhase: { value: 0.25 },
+        uOpacity: { value: 0.88 },
+        uColor: { value: new THREE.Color('#D8BD88') },
+        uRingCount: { value: 2.0 },
+        uSlowExpand: { value: 1.0 },
+        uPlainMode: { value: 0.0 },
+        uYearFade: { value: 1.0 },
+      },
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+    });
+    const ripple = new THREE.Mesh(rippleGeom, this.hometownRippleMat);
+
+    const coreGeom = new THREE.SphereGeometry(0.62, 16, 16);
+    this.hometownCoreMat = new THREE.MeshBasicMaterial({
+      color: 0xffe8b8,
+      transparent: true,
+      opacity: 0.96,
+    });
+    const core = new THREE.Mesh(coreGeom, this.hometownCoreMat);
+    core.position.y = 0.55;
+
+    root.add(ripple, core);
+    this.hometownBeacon = root;
+    this.hometownSurfacePos = new THREE.Vector3();
+    this.markersGroup.add(root);
+  }
+
+  setHometownState(hometown, prologueSoloHome = false) {
+    this.hometownInfo = hometown && typeof hometown.lat === 'number' && typeof hometown.lng === 'number' ? hometown : null;
+    this.prologueSoloHome = Boolean(prologueSoloHome && this.hometownInfo);
+    if (this.hometownInfo) {
+      const pos = latLngToVector3(this.hometownInfo.lat, this.hometownInfo.lng, EARTH_RADIUS + 0.18);
+      this.hometownSurfacePos.copy(pos);
+      const normal = pos.clone().normalize();
+      this.hometownBeacon.position.copy(pos);
+      this.hometownBeacon.quaternion.setFromUnitVectors(UP_AXIS, normal);
+    }
+    this._applyFocusVisibility();
+  }
+
+  triggerHometownBreath() {
+    this.hometownBreathTimer = 1.8;
+  }
+
+  pulseCityMarker(cityKey) {
+    if (!cityKey) return;
+    for (const m of this.markerEntries) {
+      if (this._getCanonicalCityKey(m.footprint) === cityKey) {
+        m.breathTimer = 1.5;
+      }
+    }
   }
 
   _buildGroundTracer() {
@@ -490,39 +570,113 @@ export class MarkersAndArcs {
     this._applyFocusVisibility();
   }
 
+  setTimelineFilter({ year = null, mode = 'yearly', todayStr = '', cutoffDateStr = '' } = {}) {
+    this.timelineYear = year || null;
+    this.timelineMode = mode === 'cumulative' ? 'cumulative' : 'yearly';
+    this.todayStr = todayStr || '';
+    this.cutoffDateStr = cutoffDateStr || '';
+    this._applyFocusVisibility();
+  }
+
+  _isFutureOrBeyondItem(item) {
+    const isBeyond = item.isBeyond || item.shoreType === 'beyond' || item.status === 'beyond' || item.status === 'upcoming';
+    if (isBeyond) return true;
+    if (this.todayStr && item.date && item.date > this.todayStr) return true;
+    return false;
+  }
+
   _applyFocusVisibility() {
+    if (this.prologueSoloHome) {
+      for (const m of this.markerEntries) m.root.visible = false;
+      for (const r of this.routeEntries) {
+        r.mesh.visible = false;
+        if (r.glyphSprite) r.glyphSprite.visible = false;
+      }
+      if (this.hometownBeacon) {
+        this.hometownBeacon.visible = Boolean(this.hometownInfo);
+      }
+      return;
+    }
+
+    if (this.hometownBeacon) {
+      this.hometownBeacon.visible = Boolean(this.hometownInfo) && !this.focusedTripId;
+    }
+
     const hasFocus = Boolean(this.focusedTripId);
     const targetYear = this.timelineYear;
+    const isCumulative = this.timelineMode === 'cumulative';
 
     for (const m of this.markerEntries) {
-      const year = parseInt((m.footprint.date || '').slice(0, 4), 10);
-      const isTargetYear = !targetYear || year === targetYear;
-      const inTrip = !hasFocus || m.footprint.tripId === this.focusedTripId;
+      const fp = m.footprint;
+      const year = parseInt((fp.date || '').slice(0, 4), 10);
+      const inTrip = !hasFocus || fp.tripId === this.focusedTripId;
       const isSelected = m.id === this.selectedFootprintId;
-      m.root.visible = inTrip;
-      if (inTrip) {
-        const yearFade = isTargetYear ? 1.0 : 0.15;
-        const isBeyond = m.footprint.shoreType === 'beyond' || m.footprint.status === 'beyond' || m.footprint.status === 'upcoming';
-        m.crystalMat.color.set(isSelected ? '#E8E6E1' : isBeyond ? '#91C5DB' : '#D8BD88');
-        m.crystalMat.opacity = (this.isPlainMode ? 0.9 : isBeyond ? 0.92 : 0.98) * yearFade;
-        m.rippleMat.uniforms.uColor.value.set(isSelected ? '#E8E6E1' : isBeyond ? '#91C5DB' : '#D8BD88');
+      const isBeyond = fp.shoreType === 'beyond' || fp.status === 'beyond' || fp.status === 'upcoming';
+
+      if (isCumulative && !hasFocus) {
+        const matchesCum = this._matchesActiveTimelineFilter(fp);
+        m.root.visible = matchesCum;
+        if (!matchesCum) continue;
+        const isNewInStage = !targetYear || year === targetYear;
+        const yearFade = isNewInStage ? 1.0 : 0.74;
+        m.crystalMat.color.set(isSelected ? '#E8E6E1' : '#D8BD88');
+        m.crystalMat.opacity = (this.isPlainMode ? 0.9 : 0.98) * yearFade;
+        m.rippleMat.uniforms.uColor.value.set(isSelected ? '#E8E6E1' : '#D8BD88');
         m.rippleMat.uniforms.uYearFade.value = yearFade;
-        m.beamMat.opacity = (isSelected ? 0.88 : isBeyond ? 0.42 : 0.56) * yearFade;
-        m.cageMat.opacity = (isBeyond ? 0.62 : 0.52) * yearFade;
+        m.beamMat.opacity = (isSelected ? 0.88 : isNewInStage ? 0.58 : 0.34) * yearFade;
+        m.cageMat.opacity = (isNewInStage ? 0.52 : 0.32) * yearFade;
+      } else {
+        const isTargetYear = !targetYear || year === targetYear;
+        m.root.visible = inTrip;
+        if (inTrip) {
+          const yearFade = isTargetYear ? 1.0 : 0.15;
+          m.crystalMat.color.set(isSelected ? '#E8E6E1' : isBeyond ? '#91C5DB' : '#D8BD88');
+          m.crystalMat.opacity = (this.isPlainMode ? 0.9 : isBeyond ? 0.92 : 0.98) * yearFade;
+          m.rippleMat.uniforms.uColor.value.set(isSelected ? '#E8E6E1' : isBeyond ? '#91C5DB' : '#D8BD88');
+          m.rippleMat.uniforms.uYearFade.value = yearFade;
+          m.beamMat.opacity = (isSelected ? 0.88 : isBeyond ? 0.42 : 0.56) * yearFade;
+          m.cageMat.opacity = (isBeyond ? 0.62 : 0.52) * yearFade;
+        }
       }
     }
 
     for (const r of this.routeEntries) {
       const year = parseInt((r.leg.date || '').slice(0, 4), 10);
-      const isTargetYear = !targetYear || year === targetYear;
       const inTrip = !hasFocus || r.leg.tripId === this.focusedTripId;
-      r.mesh.visible = inTrip;
-      r.uniforms.uOpacity.value = inTrip ? (this.isPlainMode ? 0.78 : 0.78) : 0.0;
-      r.uniforms.uYearFade.value = isTargetYear ? 1.0 : 0.16;
-      r.uniforms.uHighlight.value = hasFocus && inTrip ? 1.06 : 0.96;
-      if (r.glyphSprite) {
-        r.glyphSprite.visible = inTrip && isTargetYear;
-        r.glyphSprite.material.opacity = isTargetYear ? 0.92 : 0.0;
+
+      if (isCumulative && !hasFocus) {
+        const futureOrBeyond = this._isFutureOrBeyondItem(r.leg);
+        let reached = !futureOrBeyond;
+        if (reached) {
+          if (this.cutoffDateStr) {
+            reached = Boolean(r.leg.date && r.leg.date <= this.cutoffDateStr);
+          } else if (targetYear) {
+            reached = !Number.isNaN(year) && year <= targetYear;
+          }
+        }
+        r.mesh.visible = reached;
+        if (reached) {
+          const isNewInStage = !targetYear || year === targetYear;
+          r.uniforms.uOpacity.value = isNewInStage ? 0.80 : 0.52;
+          r.uniforms.uYearFade.value = isNewInStage ? 1.0 : 0.42;
+          r.uniforms.uHighlight.value = isNewInStage ? 1.02 : 0.82;
+          if (r.glyphSprite) {
+            r.glyphSprite.visible = isNewInStage;
+            r.glyphSprite.material.opacity = isNewInStage ? 0.92 : 0.0;
+          }
+        } else if (r.glyphSprite) {
+          r.glyphSprite.visible = false;
+        }
+      } else {
+        const isTargetYear = !targetYear || year === targetYear;
+        r.mesh.visible = inTrip;
+        r.uniforms.uOpacity.value = inTrip ? 0.78 : 0.0;
+        r.uniforms.uYearFade.value = isTargetYear ? 1.0 : 0.16;
+        r.uniforms.uHighlight.value = hasFocus && inTrip ? 1.06 : 0.96;
+        if (r.glyphSprite) {
+          r.glyphSprite.visible = inTrip && isTargetYear;
+          r.glyphSprite.material.opacity = isTargetYear ? 0.92 : 0.0;
+        }
       }
       if (!this.activeCarrierState) {
         r.uniforms.uProgress.value = 1.0;
@@ -726,40 +880,174 @@ export class MarkersAndArcs {
     };
   }
 
+  setCityLabelsGlobalMode(mode) {
+    this.cityLabelsGlobalMode = mode === 'none' ? 'none' : 'all';
+  }
+
+  setHighlightedCityKeys(keysSetOrNull) {
+    this.highlightedCityKeys = keysSetOrNull instanceof Set && keysSetOrNull.size > 0 ? keysSetOrNull : null;
+  }
+
+  _getCanonicalCityKey(fp) {
+    if (!fp) return '';
+    return `${fp.country || ''}:${normalizeCityName(fp.city || '')}`;
+  }
+
+  _matchesActiveTimelineFilter(fp) {
+    if (!fp) return false;
+    if (this.prologueSoloHome) return false;
+    if (this.timelineMode === 'cumulative') {
+      if (this._isFutureOrBeyondItem(fp)) return false;
+      if (this.cutoffDateStr) {
+        return Boolean(fp.date && fp.date <= this.cutoffDateStr);
+      }
+      if (this.timelineYear) {
+        const year = parseInt((fp.date || '').slice(0, 4), 10);
+        return !Number.isNaN(year) && year <= this.timelineYear;
+      }
+      return true;
+    }
+    if (!this.timelineYear) return true;
+    const year = parseInt((fp.date || '').slice(0, 4), 10);
+    return year === this.timelineYear;
+  }
+
   /**
-   * 获取局部聚焦模式或选中/悬停状态下的城市 3D 锚点屏幕标签坐标
+   * 获取统一显示逻辑下的城市 3D 锚点屏幕标签坐标：
+   * - 全局浏览：支持「全部显示 / 全部隐藏」，按统一缩放阈值同步淡出/恢复，背面球体遮挡，绝不随机丢弃部分城市
+   * - 局部行程 / 选中航段：突出相关城市，隐藏或统一降低无关城市透明度
    */
-  getVisibleLabelsOverlay(camera, width, height, isLocalMode) {
-    const labels = [];
+  getVisibleLabelsOverlay(camera, width, height, isLocalMode, camDist = 255) {
+    // 远景尺度统一同步淡出阈值（380 -> 475 平滑过渡至 0）
+    let zoomOpacity = 1.0;
+    if (!isLocalMode) {
+      if (camDist >= 475) return [];
+      if (camDist > 380) {
+        zoomOpacity = 1.0 - (camDist - 380) / (475 - 380);
+      }
+    }
+
     const camPos = camera.position;
 
-    let tripOrderCounter = 0;
+    // 故乡序章第一幕：仅点亮并标注故乡唯一光点
+    if (this.prologueSoloHome && this.hometownInfo) {
+      const worldSurface = this.hometownSurfacePos.clone().applyMatrix4(this.earthGroup.matrixWorld);
+      const worldNormal = worldSurface.clone().normalize();
+      const toCam = camPos.clone().sub(worldSurface).normalize();
+      if (worldNormal.dot(toCam) < 0.04) return [];
+      const tipWorld = worldSurface.clone().addScaledVector(worldNormal, 3.2);
+      const proj = tipWorld.project(camera);
+      if (proj.z > 1.0) return [];
+      return [
+        {
+          id: 'hometown-prologue-pin',
+          city: this.hometownInfo.city,
+          order: null,
+          isSelected: true,
+          isHovered: false,
+          opacity: zoomOpacity,
+          x: (proj.x * 0.5 + 0.5) * width,
+          y: (-proj.y * 0.5 + 0.5) * height,
+        },
+      ];
+    }
+
+    const hasHighlightFocus = Boolean(this.highlightedCityKeys) || Boolean(this.selectedFootprintId);
+
+    if (isLocalMode) {
+      const localLabels = [];
+      let tripOrderCounter = 0;
+      for (const m of this.markerEntries) {
+        if (!m.root.visible) continue;
+        tripOrderCounter++;
+        const isSelected = m.id === this.selectedFootprintId;
+        const isHovered = m.id === this.hoveredFootprintId;
+
+        const worldSurface = m.surfacePos.clone().applyMatrix4(this.earthGroup.matrixWorld);
+        const worldNormal = worldSurface.clone().normalize();
+        const toCam = camPos.clone().sub(worldSurface).normalize();
+
+        // 地球背面遮挡剔除
+        if (worldNormal.dot(toCam) < 0.02) continue;
+
+        const scale = m.root.scale.x;
+        const tipWorld = worldSurface.clone().addScaledVector(worldNormal, 4.9 * scale);
+        const proj = tipWorld.project(camera);
+        if (proj.z > 1.0) continue;
+
+        localLabels.push({
+          id: m.id,
+          city: m.footprint.city,
+          order: tripOrderCounter,
+          isSelected,
+          isHovered,
+          opacity: 1.0,
+          x: (proj.x * 0.5 + 0.5) * width,
+          y: (-proj.y * 0.5 + 0.5) * height,
+        });
+      }
+      return localLabels;
+    }
+
+    // 全局浏览模式
+    const globalShowAll = this.cityLabelsGlobalMode !== 'none';
+    if (!globalShowAll && !hasHighlightFocus && !this.hoveredFootprintId) {
+      return [];
+    }
+
+    // 同一城市多次到访在全局视图合并为一个城市名标签，避免同城自身重叠
+    const cityGroupMap = new Map();
     for (const m of this.markerEntries) {
       if (!m.root.visible) continue;
+      if (!this._matchesActiveTimelineFilter(m.footprint)) continue;
+
+      const cKey = this._getCanonicalCityKey(m.footprint) || m.id;
       const isSelected = m.id === this.selectedFootprintId;
       const isHovered = m.id === this.hoveredFootprintId;
+      const existing = cityGroupMap.get(cKey);
+      if (!existing || isSelected || (isHovered && !existing.isSelected)) {
+        cityGroupMap.set(cKey, {
+          marker: m,
+          cityKey: cKey,
+          isSelected: Boolean(existing?.isSelected || isSelected),
+          isHovered: Boolean(existing?.isHovered || isHovered),
+        });
+      }
+    }
 
-      if (!isLocalMode && !isSelected && !isHovered) continue;
-      if (isLocalMode) tripOrderCounter++;
+    const labels = [];
+    for (const { marker: m, cityKey, isSelected, isHovered } of cityGroupMap.values()) {
+      const isRelated =
+        isSelected ||
+        isHovered ||
+        (this.highlightedCityKeys ? this.highlightedCityKeys.has(cityKey) : false);
+
+      if (!globalShowAll && !isRelated) continue;
 
       const worldSurface = m.surfacePos.clone().applyMatrix4(this.earthGroup.matrixWorld);
       const worldNormal = worldSurface.clone().normalize();
       const toCam = camPos.clone().sub(worldSurface).normalize();
+      const facing = worldNormal.dot(toCam);
 
-      // 背面遮挡剔除
-      if (worldNormal.dot(toCam) < -0.05) continue;
+      // 背面球体遮挡剔除（边缘带轻微柔和过渡防跳变）
+      if (facing < 0.04) continue;
+      const limbFade = facing < 0.14 ? (facing - 0.04) / 0.10 : 1.0;
 
       const scale = m.root.scale.x;
-      const tipWorld = worldSurface.clone().addScaledVector(worldNormal, 4.9 * scale);
+      const tipWorld = worldSurface.clone().addScaledVector(worldNormal, 4.4 * scale);
       const proj = tipWorld.project(camera);
       if (proj.z > 1.0) continue;
 
+      const focusDim = hasHighlightFocus && !isRelated ? 0.24 : 1.0;
+
       labels.push({
-        id: m.id,
+        id: `city-${cityKey}`,
+        footprintId: m.id,
         city: m.footprint.city,
-        order: isLocalMode ? tripOrderCounter : null,
+        order: null,
         isSelected,
         isHovered,
+        opacity: zoomOpacity * limbFade * focusDim,
         x: (proj.x * 0.5 + 0.5) * width,
         y: (-proj.y * 0.5 + 0.5) * height,
       });
@@ -787,9 +1075,27 @@ export class MarkersAndArcs {
       const worldPos = m.surfacePos.clone().applyMatrix4(this.earthGroup.matrixWorld);
       const dist = camPos.distanceTo(worldPos);
       const isHighlight = m.id === this.selectedFootprintId || m.id === this.hoveredFootprintId;
+      let breathMul = 1.0;
+      if (m.breathTimer && m.breathTimer > 0) {
+        m.breathTimer = Math.max(0, m.breathTimer - delta);
+        breathMul = 1.0 + 0.16 * Math.sin((1.0 - m.breathTimer / 1.5) * Math.PI);
+      }
       const lodScale = THREE.MathUtils.clamp(Math.pow(dist / 145, 0.78), 0.14, 1.08);
-      const finalScale = lodScale * (isHighlight ? 1.24 : 1.0);
+      const finalScale = lodScale * (isHighlight ? 1.24 : 1.0) * breathMul;
       m.root.scale.setScalar(finalScale);
+    }
+
+    if (this.hometownBeacon && this.hometownBeacon.visible) {
+      this.hometownRippleMat.uniforms.uTime.value = elapsed;
+      const worldHome = this.hometownSurfacePos.clone().applyMatrix4(this.earthGroup.matrixWorld);
+      const distHome = camPos.distanceTo(worldHome);
+      let homeBreath = 1.0;
+      if (this.hometownBreathTimer > 0) {
+        this.hometownBreathTimer = Math.max(0, this.hometownBreathTimer - delta);
+        homeBreath = 1.0 + 0.20 * Math.sin((1.0 - this.hometownBreathTimer / 1.8) * Math.PI);
+      }
+      const homeLod = THREE.MathUtils.clamp(Math.pow(distHome / 145, 0.78), 0.18, 1.12);
+      this.hometownBeacon.scale.setScalar(homeLod * homeBreath);
     }
 
     // 2. 更新所有流光轨迹着色器时间与泛光交通图像位置

@@ -44,6 +44,8 @@ export class GlobeController {
     this.userBloomStrength = 0.48;
     this.currentEdition = 'splendid';
     this.followTargetWorldPt = null;
+    this.keepAliveInBackground = false;
+    this._bgAccum = 0;
 
     this.astroConfig = {
       realtimeSun: true,
@@ -314,6 +316,18 @@ export class GlobeController {
     this._startCameraTween(globalCamPos, new THREE.Vector3(0, 0, 0), 1.25, true);
   }
 
+  setKeepAliveInBackground(active) {
+    this.keepAliveInBackground = Boolean(active);
+  }
+
+  zoomToDeepSpaceEpilogue(duration = 5.2) {
+    const dir = this.camera.position.lengthSq() > 1
+      ? this.camera.position.clone().normalize()
+      : latLngToVector3(24, 108, 1).normalize();
+    const camEnd = dir.multiplyScalar(2460);
+    this._startCameraTween(camEnd, new THREE.Vector3(0, 0, 0), duration, false);
+  }
+
   _startCameraTween(camEnd, targetEnd, duration = 1.2, useSphericalArc = true) {
     this.cameraTween = {
       camStart: this.camera.position.clone(),
@@ -360,11 +374,27 @@ export class GlobeController {
 
     dom.addEventListener('pointerdown', (e) => {
       this.pointerDownPos = { x: e.clientX, y: e.clientY };
-      // 用户手动拖动地球时中断进行中的相机飞行补间
+      // 用户手动拖动地球时中断进行中的相机飞行补间并允许接管序章/片尾镜头
       if (this.cameraTween) {
         this.cameraTween = null;
+        if (this.callbacks.onUserCameraInterrupt) {
+          this.callbacks.onUserCameraInterrupt();
+        }
       }
     });
+
+    dom.addEventListener(
+      'wheel',
+      () => {
+        if (this.cameraTween) {
+          this.cameraTween = null;
+          if (this.callbacks.onUserCameraInterrupt) {
+            this.callbacks.onUserCameraInterrupt();
+          }
+        }
+      },
+      { passive: true }
+    );
 
     dom.addEventListener('pointermove', (e) => {
       const rect = dom.getBoundingClientRect();
@@ -514,7 +544,15 @@ export class GlobeController {
     if (this._disposed) return;
     requestAnimationFrame(this._animate);
 
-    const delta = Math.min(0.05, this.clock.getDelta());
+    const rawDelta = this.clock.getDelta();
+    // 页面进入后台且无录制/播放任务时自动降频，降低 GPU 与发热开销
+    if (typeof document !== 'undefined' && document.hidden && !this.keepAliveInBackground) {
+      this._bgAccum += rawDelta;
+      if (this._bgAccum < 0.5) return;
+      this._bgAccum = 0;
+    }
+
+    const delta = Math.min(0.05, rawDelta);
     const elapsed = this.clock.getElapsedTime();
 
     this._updateCameraTween(delta);
@@ -529,6 +567,8 @@ export class GlobeController {
         this.camera.position.copy(this.controls.target).add(offset);
       }
       this.followTargetWorldPt = null;
+    this.keepAliveInBackground = false;
+    this._bgAccum = 0;
     }
 
     this.controls.update();
@@ -569,7 +609,8 @@ export class GlobeController {
             this.camera,
             this.width,
             this.height,
-            this.isLocalTripMode
+            this.isLocalTripMode,
+            camDist
           );
       this.callbacks.onFrameOverlay({ carrier, labels, delta, camDist });
     }
