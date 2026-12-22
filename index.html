@@ -32,6 +32,7 @@
 
   <!-- 3D 屏幕投影叠加层 -->
   <div id="overlay-layer">
+    <svg id="city-leader-svg" class="city-leader-svg" aria-hidden="true"></svg>
     <div id="city-labels-layer"></div>
     <div id="floating-carrier" class="floating-carrier hidden">
       <div class="carrier-icon" id="carrier-icon"></div>
@@ -44,8 +45,23 @@
 
   <!-- 电影演播字幕条 -->
   <div id="cinema-subtitle-bar" class="cinema-subtitle-bar hidden">
+    <div class="cinema-sub-en en-serif-italic hidden" id="cinema-sub-en"></div>
     <div class="cinema-sub-main" id="cinema-sub-main"></div>
     <div class="cinema-sub-meta mono-num" id="cinema-sub-meta"></div>
+  </div>
+
+  <!-- 「留影 · Capture」视频录制悬浮控制栏（不进入导出画面） -->
+  <div id="recording-dock" class="recording-dock glass-panel hidden" role="region" aria-label="视频录制控制">
+    <div class="rec-status-wrap">
+      <span id="rec-status-dot" class="rec-status-dot"></span>
+      <span id="rec-status-label" class="rec-status-label">录制中</span>
+      <span id="rec-timer-text" class="rec-timer-text mono-num">00:00</span>
+    </div>
+    <div class="rec-dock-actions">
+      <button type="button" id="btn-rec-pause-resume" class="btn-plain-text">暂停录制</button>
+      <button type="button" id="btn-rec-finish" class="btn-glass-pill btn-sm">结束并保存</button>
+      <button type="button" id="btn-rec-cancel" class="btn-plain-text danger-text">取消</button>
+    </div>
   </div>
 
   <!-- 远景宇宙彩蛋语（A Pale Blue Dot） -->
@@ -136,6 +152,12 @@
             <strong>疆域</strong>
             <small>全球国界省界 · 克制暗石板海陆底图</small>
           </button>
+          <div class="layer-pop-divider"></div>
+          <div class="layer-pop-title">全局城市名称</div>
+          <div class="city-label-mode-switch" role="group" aria-label="城市名称显示逻辑">
+            <button type="button" class="city-mode-pill active" data-city-label-mode="all">全部显示</button>
+            <button type="button" class="city-mode-pill" data-city-label-mode="none">全部隐藏</button>
+          </div>
         </div>
       </div>
 
@@ -172,6 +194,73 @@
         <span class="nav-btn-label">漫游</span>
       </button>
 
+      <div class="layer-picker-wrap">
+        <button id="btn-capture-hub" class="nav-icon-btn" title="留影 · Capture：拍摄照片与录制地球影像">
+          <span class="svg-slot" data-icon="camera"></span>
+          <span class="nav-btn-label">留影</span>
+        </button>
+        <div id="capture-popover" class="capture-popover glass-panel hidden">
+          <div class="capture-pop-head">
+            <span class="layer-pop-title" style="padding:0;">留影 · <em class="en-serif-italic">Capture</em></span>
+          </div>
+          <div class="capture-main-actions">
+            <button type="button" id="btn-capture-photo" class="capture-action-btn">
+              <span class="svg-slot" data-icon="camera"></span>
+              <div>
+                <strong>拍摄照片</strong>
+                <small>导出当前画面高清静态影像</small>
+              </div>
+            </button>
+            <button type="button" id="btn-capture-video" class="capture-action-btn">
+              <span class="svg-slot" data-icon="video"></span>
+              <div>
+                <strong id="capture-video-title">开始录制</strong>
+                <small>支持中途暂停调视角 · 独立水印字幕</small>
+              </div>
+            </button>
+          </div>
+          <button type="button" id="btn-toggle-capture-settings" class="capture-settings-toggle">
+            <span>影像设置</span>
+            <span id="capture-settings-caret">▾</span>
+          </button>
+          <div id="capture-settings-panel" class="capture-settings-panel hidden">
+            <div class="cap-setting-row">
+              <span>导出规格</span>
+              <select id="sel-cap-resolution" class="cap-mini-select">
+                <option value="1080p">1080P · 30fps</option>
+                <option value="720p">720P · 30fps</option>
+              </select>
+            </div>
+            <label class="cap-setting-row">
+              <span>照片品牌水印</span>
+              <input type="checkbox" id="chk-cap-photo-brand" checked />
+            </label>
+            <label class="cap-setting-row">
+              <span>视频品牌水印</span>
+              <input type="checkbox" id="chk-cap-video-brand" checked />
+            </label>
+            <label class="cap-setting-row">
+              <span>远景诗句</span>
+              <input type="checkbox" id="chk-cap-pbd" checked />
+            </label>
+            <div class="cap-setting-row">
+              <span>城市名称</span>
+              <select id="sel-cap-cities" class="cap-mini-select">
+                <option value="follow">跟随当前画面</option>
+                <option value="hide">隐藏</option>
+              </select>
+            </div>
+            <div class="cap-setting-row">
+              <span>旅行信息</span>
+              <select id="sel-cap-subtitle" class="cap-mini-select">
+                <option value="follow">跟随当前画面</option>
+                <option value="hide">隐藏</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <button id="btn-immersive" class="nav-icon-btn" title="沉浸：纯享观星与全屏欣赏 (快捷键 H)">
         <span class="svg-slot" data-icon="eye"></span>
         <span class="nav-btn-label">沉浸</span>
@@ -205,6 +294,51 @@
           <label><input type="checkbox" id="chk-autorotate" checked /> 地球缓慢自转</label>
         </div>
         <button id="btn-replay-intro" class="btn-plain-text" style="margin-top:8px;">重温开场序幕</button>
+      </div>
+
+      <div class="settings-group">
+        <div class="settings-group-title">个人时间、故乡与影像叙事</div>
+        <div class="form-grid-2" style="margin-bottom:8px;">
+          <div>
+            <label class="form-label">出生日期（选填）</label>
+            <input type="date" id="prof-birth-date" />
+          </div>
+          <div>
+            <label class="form-label">时间轴起始年份</label>
+            <input type="number" id="prof-start-year" min="1900" max="2100" placeholder="自动识别" />
+          </div>
+        </div>
+
+        <div class="origin-search-wrap" style="margin-bottom:8px;">
+          <div class="prof-field-head">
+            <label class="form-label" style="margin:0;">故乡 · <em class="en-serif-italic">Where It All Began</em></label>
+            <button type="button" id="btn-clear-hometown" class="btn-plain-text hidden" style="font-size:11px;padding:0 4px;">清除</button>
+          </div>
+          <input type="text" id="prof-hometown-input" placeholder="搜索或选择曾抵达的城市..." autocomplete="off" />
+          <div id="prof-hometown-suggestions" class="search-dropdown hidden"></div>
+        </div>
+
+        <div class="origin-search-wrap" style="margin-bottom:8px;">
+          <div class="prof-field-head">
+            <label class="form-label" style="margin:0;">常住地（选填）</label>
+            <button type="button" id="btn-clear-residence" class="btn-plain-text hidden" style="font-size:11px;padding:0 4px;">清除</button>
+          </div>
+          <input type="text" id="prof-residence-input" placeholder="与故乡独立，用于重逢异乡统计" autocomplete="off" />
+          <div id="prof-residence-suggestions" class="search-dropdown hidden"></div>
+        </div>
+
+        <div id="prof-hometown-ask-row" class="prof-ask-manage-row hidden">
+          <button type="button" id="btn-restore-home-ask" class="btn-plain-text accent-champagne">恢复故乡自动询问</button>
+          <button type="button" id="btn-clear-skipped-home" class="btn-plain-text">清空已跳过候选</button>
+        </div>
+
+        <div class="env-toggles" style="margin-top:8px;">
+          <label><input type="checkbox" id="chk-prof-reunion-sub" checked /> 重逢与回家字幕</label>
+          <label><input type="checkbox" id="chk-prof-chapter-sub" checked /> 年龄章节字幕</label>
+          <label><input type="checkbox" id="chk-prof-firsts-sub" checked /> 人生初见字幕</label>
+          <label><input type="checkbox" id="chk-prof-prologue" checked /> 故乡回放序章</label>
+          <label><input type="checkbox" id="chk-prof-epilogue" checked /> 深空远景自动片尾</label>
+        </div>
       </div>
 
       <div class="settings-group">
@@ -314,10 +448,11 @@
       <div id="city-search-results" class="search-dropdown hidden"></div>
     </div>
 
-    <div class="sidebar-tabs sidebar-tabs-3">
+    <div class="sidebar-tabs sidebar-tabs-4">
       <button class="tab-btn active" data-tab="trips">行程 <span class="mono-num" id="tab-count-trips">0</span></button>
       <button class="tab-btn" data-tab="this">此岸 <span class="mono-num" id="tab-count-this">0</span></button>
       <button class="tab-btn" data-tab="beyond">彼岸 <span class="mono-num" id="tab-count-beyond">0</span></button>
+      <button class="tab-btn" data-tab="reunion">重逢 <span class="mono-num" id="tab-count-reunion">0</span></button>
     </div>
 
     <!-- 轻量化分类排序与索引条 -->
@@ -329,6 +464,7 @@
     <div id="trips-list-container" class="sidebar-list"></div>
     <div id="stops-list-container" class="sidebar-list hidden"></div>
     <div id="beyond-list-container" class="sidebar-list hidden"></div>
+    <div id="reunion-list-container" class="sidebar-list hidden"></div>
   </aside>
 
   <button id="btn-collapse-left" class="sidebar-collapse-handle hud-auto-fade" title="收起/展开左侧栏">‹</button>
@@ -465,6 +601,28 @@
         </div>
       </div>
 
+      <div class="form-grid-2">
+        <div class="form-section">
+          <label class="form-label">离开该城日期（选填，算停留与重逢）</label>
+          <input type="date" id="form-leave-date" />
+        </div>
+        <div class="form-section">
+          <label class="form-label">车站 / 机场航站楼（选填）</label>
+          <input type="text" id="form-station-name" placeholder="如：上海虹桥站 / PVG T2" />
+        </div>
+      </div>
+
+      <div class="form-inline-checks">
+        <label class="form-check-row">
+          <input type="checkbox" id="form-chk-transit" />
+          <span>单纯途经 / 转机经停（不计入正式到访与故乡累计）</span>
+        </label>
+        <label class="form-check-row">
+          <input type="checkbox" id="form-chk-special-reunion" />
+          <span>标记为「曾经以为不会再来的地方」</span>
+        </label>
+      </div>
+
       <div class="form-section">
         <label class="form-label">私人随笔</label>
         <textarea id="form-notes" rows="3" placeholder="写下那一刻的晚风与心境..."></textarea>
@@ -557,15 +715,26 @@
     </div>
 
     <div class="time-ruler-wrap">
-      <button id="btn-replay-life" class="btn-ruler-play" title="Replay my life">
+      <button id="btn-replay-life" class="btn-ruler-play" title="航迹回放 / 暂停">
         <span class="svg-slot" data-icon="play"></span>
       </button>
       <button id="btn-tour-speed" class="btn-ruler-speed mono-num hidden" title="切换演播倍速">1.0x</button>
+      <button id="btn-replay-record" class="btn-ruler-action hidden" title="录制航迹视频">录制视频</button>
+      <button id="btn-replay-stop" class="btn-ruler-action hidden" title="结束回放">结束</button>
+      <button id="btn-skip-narrative" class="btn-ruler-action hidden" title="跳过序章或片尾">跳过</button>
 
-      <div class="time-ruler-track">
+      <div class="ruler-mode-pills">
+        <button type="button" id="btn-timeline-view-mode" class="btn-ruler-mode" title="切换当年足迹 / 累积人生足迹">当年足迹</button>
+        <button type="button" id="btn-timeline-axis-mode" class="btn-ruler-mode hidden" title="切换自然年份 / 年龄刻度">年份</button>
+      </div>
+
+      <button type="button" id="btn-year-prev" class="btn-ruler-step" title="上一年">‹</button>
+      <div class="time-ruler-track" id="time-ruler-track">
         <div class="time-ruler-line"></div>
         <div id="time-machine-years" class="time-ruler-nodes"></div>
       </div>
+      <button type="button" id="btn-year-next" class="btn-ruler-step" title="下一年">›</button>
+      <button type="button" id="btn-jump-today" class="btn-ruler-mode" title="回到今天">今天</button>
 
       <div class="time-ruler-active-year" id="active-year-display">航迹</div>
     </div>
@@ -609,6 +778,99 @@
           <button type="button" id="btn-delete-trip-only" class="btn-plain-text danger-text">仅删专辑</button>
           <button type="button" id="btn-delete-trip-all" class="btn-plain-text danger-text">连带站点删除</button>
           <button type="submit" class="btn-glass-pill" style="margin-left:auto;">保存修改</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 「故乡 · Where It All Began」确认窗口 -->
+  <div id="hometown-prompt-modal" class="modal-backdrop hidden">
+    <div class="modal-card modal-card-sm hometown-modal-card glass-panel">
+      <div class="ceremony-kicker en-serif-italic">Is this home?</div>
+      <h2 class="hometown-modal-title">这里，是你的故乡吗？</h2>
+      <div id="hometown-candidate-name" class="hometown-candidate-name"></div>
+      <p class="hometown-modal-desc">你已经三次抵达这座城市。<br/>是否将这里设为你所有旅程的起点？</p>
+      <div class="hometown-modal-actions">
+        <button type="button" id="btn-home-confirm" class="btn-glass-pill full-w">是的，这里是我的故乡</button>
+        <button type="button" id="btn-home-not-here" class="btn-trip-lite full-w">不是这里</button>
+        <button type="button" id="btn-home-never-ask" class="btn-plain-text full-w" style="opacity:0.75;">不设置故乡，不再询问</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 「人生初见 · Firsts」纪念节点详情与编辑弹窗 -->
+  <div id="firsts-modal" class="modal-backdrop hidden">
+    <div class="modal-card modal-card-sm glass-panel">
+      <div class="modal-header">
+        <div>
+          <div class="brand-kicker en-serif-italic">FIRSTS · MILESTONE</div>
+          <h2 id="firsts-modal-heading">人生初见</h2>
+        </div>
+        <button type="button" id="btn-close-firsts-modal" class="btn-icon-close">✕</button>
+      </div>
+
+      <!-- 查看模式 -->
+      <div id="firsts-view-box" class="firsts-view-box hidden">
+        <div id="firsts-view-en" class="firsts-view-en en-serif-italic"></div>
+        <h3 id="firsts-view-title" class="firsts-view-title"></h3>
+        <div id="firsts-view-meta" class="firsts-view-meta mono-num"></div>
+        <div id="firsts-view-photo-wrap" class="firsts-view-photo-wrap hidden">
+          <img id="firsts-view-photo" src="" alt="" />
+        </div>
+        <p id="firsts-view-note" class="firsts-view-note"></p>
+        <div class="firsts-view-actions">
+          <button type="button" id="btn-first-replay-from" class="btn-trip-lite btn-trip-play">▷ 从此节点回放</button>
+          <button type="button" id="btn-first-edit" class="btn-plain-text">编辑</button>
+          <button type="button" id="btn-first-delete" class="btn-plain-text danger-text">删除</button>
+        </div>
+      </div>
+
+      <!-- 编辑/新增表单 -->
+      <form id="firsts-form" class="trip-edit-form hidden">
+        <input type="hidden" id="first-id" />
+        <input type="hidden" id="first-auto-key" />
+        <div class="form-section">
+          <label class="form-label">节点类型</label>
+          <select id="first-preset-type"></select>
+        </div>
+        <div class="form-section">
+          <label class="form-label">纪念名称 *</label>
+          <input type="text" id="first-title" required placeholder="如：第一次独自旅行" />
+        </div>
+        <div class="form-grid-2">
+          <div class="form-section">
+            <label class="form-label">发生日期 *</label>
+            <input type="date" id="first-date" required />
+          </div>
+          <div class="form-section origin-search-wrap">
+            <label class="form-label">地点 / 城市 *</label>
+            <input type="text" id="first-city" required placeholder="搜索城市" autocomplete="off" />
+            <div id="first-city-suggestions" class="search-dropdown hidden"></div>
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="form-section">
+            <label class="form-label">纬度</label>
+            <input type="text" inputmode="decimal" id="first-lat" placeholder="自动填入" />
+          </div>
+          <div class="form-section">
+            <label class="form-label">经度</label>
+            <input type="text" inputmode="decimal" id="first-lng" placeholder="自动填入" />
+          </div>
+        </div>
+        <div class="form-section">
+          <label class="form-label">简短日记</label>
+          <textarea id="first-note" rows="2" placeholder="写下那个初见时刻的记忆..."></textarea>
+        </div>
+        <div class="form-section">
+          <label class="form-label">纪念照片（选填）</label>
+          <label class="photo-upload-zone" style="padding:8px;">
+            <input type="file" id="first-photo-input" accept="image/*" hidden />
+            <span id="first-photo-label">选择一张纪念照片</span>
+          </label>
+        </div>
+        <div class="trip-modal-footer">
+          <button type="submit" class="btn-glass-pill full-w">保存人生节点</button>
         </div>
       </form>
     </div>
